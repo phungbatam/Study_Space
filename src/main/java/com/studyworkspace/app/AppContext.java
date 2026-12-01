@@ -1,0 +1,113 @@
+package com.studyworkspace.app;
+
+import com.studyworkspace.config.AppConfig;
+import com.studyworkspace.database.DatabaseManager;
+import com.studyworkspace.repository.ActivityRepository;
+import com.studyworkspace.repository.DocumentRepository;
+import com.studyworkspace.repository.FolderRepository;
+import com.studyworkspace.repository.GoalRepository;
+import com.studyworkspace.repository.PomodoroSessionRepository;
+import com.studyworkspace.repository.ReminderRepository;
+import com.studyworkspace.repository.ScheduleRepository;
+import com.studyworkspace.repository.SettingsRepository;
+import com.studyworkspace.repository.StudySessionRepository;
+import com.studyworkspace.repository.SubjectRepository;
+import com.studyworkspace.repository.TagRepository;
+import com.studyworkspace.repository.TaskRepository;
+import com.studyworkspace.service.AdvancedStatsService;
+import com.studyworkspace.service.DocumentService;
+import com.studyworkspace.service.ExportService;
+import com.studyworkspace.service.FolderService;
+import com.studyworkspace.service.GoalService;
+import com.studyworkspace.service.MusicService;
+import com.studyworkspace.service.PomodoroService;
+import com.studyworkspace.service.ReminderService;
+import com.studyworkspace.service.ScheduleService;
+import com.studyworkspace.service.SecurityService;
+import com.studyworkspace.service.SettingsService;
+import com.studyworkspace.service.StatisticsService;
+import com.studyworkspace.service.SubjectService;
+import com.studyworkspace.service.TagService;
+import com.studyworkspace.service.TaskService;
+
+public final class AppContext {
+    private final AppEventBus eventBus = new AppEventBus();
+    private final SubjectService subjectService;
+    private final ScheduleService scheduleService;
+    private final TaskService taskService;
+    private final GoalService goalService;
+    private final FolderService folderService;
+    private final DocumentService documentService;
+    private final StatisticsService statisticsService;
+    private final SettingsService settingsService;
+    private final SecurityService securityService;
+    private final TagService tagService;
+    private final PomodoroService pomodoroService;
+    private final ReminderService reminderService;
+    private final AdvancedStatsService advancedStatsService;
+    private final ExportService exportService;
+    private final MusicService musicService;
+
+    public AppContext() {
+        AppConfig.load();
+        DatabaseManager.initialize(AppConfig.getDatabasePath());
+
+        SubjectRepository subjectRepository = new SubjectRepository();
+        ScheduleRepository scheduleRepository = new ScheduleRepository();
+        TaskRepository taskRepository = new TaskRepository();
+        GoalRepository goalRepository = new GoalRepository();
+        FolderRepository folderRepository = new FolderRepository();
+        DocumentRepository documentRepository = new DocumentRepository();
+        StudySessionRepository sessionRepository = new StudySessionRepository();
+        SettingsRepository settingsRepository = new SettingsRepository();
+        ActivityRepository activityRepository = new ActivityRepository();
+        TagRepository tagRepository = new TagRepository();
+        PomodoroSessionRepository pomodoroRepository = new PomodoroSessionRepository();
+        ReminderRepository reminderRepository = new ReminderRepository();
+
+        tagService = new TagService(tagRepository, activityRepository, eventBus);
+        subjectService = new SubjectService(subjectRepository, activityRepository, eventBus);
+        scheduleService = new ScheduleService(scheduleRepository, sessionRepository, activityRepository, eventBus);
+        reminderService = new ReminderService(reminderRepository, activityRepository, eventBus);
+        taskService = new TaskService(taskRepository, activityRepository, eventBus, tagService, reminderService);
+        goalService = new GoalService(goalRepository, activityRepository, eventBus, taskService);
+        folderService = new FolderService(folderRepository, activityRepository, eventBus);
+        documentService = new DocumentService(documentRepository, folderRepository, activityRepository, eventBus, tagService);
+        statisticsService = new StatisticsService(scheduleService, taskService, sessionRepository, activityRepository, eventBus);
+        settingsService = new SettingsService(settingsRepository, eventBus);
+        musicService = new MusicService(settingsService, eventBus);
+        securityService = new SecurityService(settingsService);
+        pomodoroService = new PomodoroService(pomodoroRepository, sessionRepository, activityRepository, eventBus);
+        advancedStatsService = new AdvancedStatsService(sessionRepository, pomodoroRepository, taskRepository,
+                subjectRepository, tagRepository);
+        exportService = new ExportService(new ExportService.AppContextExports() {
+            @Override public Iterable<?> subjects() { return subjectService.findAll(); }
+            @Override public Iterable<?> schedules() { return scheduleService.findAll(); }
+            @Override public Iterable<?> tasks() { return taskService.findAll(); }
+            @Override public Iterable<?> goals() { return goalService.findAll(); }
+            @Override public Iterable<?> folders() { return folderService.findAll(); }
+            @Override public Iterable<?> documents() { return documentService.findAll(); }
+            @Override public Iterable<?> tags() { return tagService.findAll(); }
+            @Override public Iterable<?> reminders() { return reminderService.all(500); }
+            @Override public Iterable<?> focusSessions() { return pomodoroService.recent(500); }
+        });
+        settingsService.syncToConfig();
+    }
+
+    public AppEventBus getEventBus() { return eventBus; }
+    public SubjectService getSubjectService() { return subjectService; }
+    public ScheduleService getScheduleService() { return scheduleService; }
+    public TaskService getTaskService() { return taskService; }
+    public GoalService getGoalService() { return goalService; }
+    public FolderService getFolderService() { return folderService; }
+    public DocumentService getDocumentService() { return documentService; }
+    public StatisticsService getStatisticsService() { return statisticsService; }
+    public SettingsService getSettingsService() { return settingsService; }
+    public SecurityService getSecurityService() { return securityService; }
+    public TagService getTagService() { return tagService; }
+    public PomodoroService getPomodoroService() { return pomodoroService; }
+    public ReminderService getReminderService() { return reminderService; }
+    public AdvancedStatsService getAdvancedStatsService() { return advancedStatsService; }
+    public ExportService getExportService() { return exportService; }
+    public MusicService getMusicService() { return musicService; }
+}

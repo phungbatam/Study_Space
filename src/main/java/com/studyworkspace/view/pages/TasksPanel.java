@@ -1,0 +1,582 @@
+package com.studyworkspace.view.pages;
+
+import java.awt.BorderLayout;
+import java.awt.CardLayout;
+import java.awt.Color;
+import java.awt.Component;
+import java.awt.Dimension;
+import java.awt.Font;
+import java.awt.event.ActionListener;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Locale;
+
+import javax.swing.Box;
+import javax.swing.BoxLayout;
+import javax.swing.DefaultComboBoxModel;
+import javax.swing.JButton;
+import javax.swing.JComboBox;
+import javax.swing.JLabel;
+import javax.swing.JPanel;
+import javax.swing.JTable;
+import javax.swing.ListSelectionModel;
+import javax.swing.SwingConstants;
+import javax.swing.SwingUtilities;
+import javax.swing.border.EmptyBorder;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
+import javax.swing.table.DefaultTableCellRenderer;
+import javax.swing.table.DefaultTableModel;
+import javax.swing.table.TableCellRenderer;
+import javax.swing.table.TableRowSorter;
+
+import com.studyworkspace.app.AppContext;
+import com.studyworkspace.app.ThemeManager;
+import com.studyworkspace.config.AppConfig;
+import com.studyworkspace.controller.ActionController;
+import com.studyworkspace.model.Priority;
+import com.studyworkspace.model.Subject;
+import com.studyworkspace.model.Task;
+import com.studyworkspace.model.TaskStatus;
+import com.studyworkspace.utils.DateUtils;
+import com.studyworkspace.utils.FormatUtils;
+import com.studyworkspace.view.MainFrame;
+import com.studyworkspace.view.components.Badge;
+import com.studyworkspace.view.components.Icons;
+import com.studyworkspace.view.components.Refreshable;
+import com.studyworkspace.view.components.RoundPanel;
+import com.studyworkspace.view.components.SearchField;
+import com.studyworkspace.view.components.Ui;
+import com.studyworkspace.view.dialogs.Dialogs;
+
+public class TasksPanel extends JPanel implements Refreshable {
+    private static final String TABLE_CARD = "table";
+    private static final String EMPTY_CARD = "empty";
+    private static final String ALL_SUBJECTS = "All subjects";
+    private static final String ALL_STATUSES = "All statuses";
+    private static final String ALL_PRIORITIES = "All priorities";
+    private static final String ALL_DEADLINES = "All deadlines";
+    private static final String ALL_TAGS = "All tags";
+    private static final String TODAY = "Today";
+    private static final String UPCOMING = "Upcoming";
+    private static final String OVERDUE = "Overdue";
+    private static final String NO_DEADLINE = "No deadline";
+
+    private final AppContext context;
+    private final ActionController actions;
+    private final SearchField search = new SearchField("Search tasks…");
+    private final JComboBox<String> subjectFilter = new JComboBox<String>(new DefaultComboBoxModel<String>());
+    private final JComboBox<String> statusFilter = new JComboBox<String>(statusOptions());
+    private final JComboBox<String> priorityFilter = new JComboBox<String>(priorityOptions());
+    private final JComboBox<String> deadlineFilter = new JComboBox<String>(
+            new String[] { ALL_DEADLINES, TODAY, UPCOMING, OVERDUE, NO_DEADLINE });
+    private final JComboBox<String> tagFilter = new JComboBox<String>(new String[] { ALL_TAGS });
+    private final TaskTableModel model = new TaskTableModel();
+    private final JTable table = new JTable(model);
+    private final TableRowSorter<TaskTableModel> sorter;
+    private final JPanel cards = new JPanel(new CardLayout());
+    private final JLabel emptyIcon = new JLabel();
+    private final JLabel emptyTitle = Ui.title("No tasks yet");
+    private final JLabel emptyDescription = Ui.subtitle("Add a task to start planning your work.");
+    private final JLabel countLabel = Ui.subtitle("");
+    private final JButton addButton = Ui.primary("Add task", Icons.get("plus", 16, Color.WHITE));
+    private final JButton editButton = Ui.ghost("Edit", Icons.get("edit", 16));
+    private final JButton deleteButton = Ui.ghost("Delete", Icons.get("trash", 16));
+    private final JButton toggleButton = Ui.ghost("Toggle complete", Icons.get("check", 16));
+    private final JButton detailButton = Ui.ghost("Detail", Icons.get("info", 16));
+    private List<Task> tasks = new ArrayList<Task>();
+    private List<Task> visible = new ArrayList<Task>();
+
+    public TasksPanel(AppContext context, MainFrame frame) {
+        this.context = context;
+        this.actions = new ActionController(context, frame);
+        setLayout(new BorderLayout(0, 16));
+        setBackground(ThemeManager.surface());
+        setBorder(new EmptyBorder(0, 0, 0, 0));
+
+        subjectFilter.setPreferredSize(new Dimension(160, 32));
+        statusFilter.setPreferredSize(new Dimension(140, 32));
+        priorityFilter.setPreferredSize(new Dimension(140, 32));
+        deadlineFilter.setPreferredSize(new Dimension(150, 32));
+        tagFilter.setPreferredSize(new Dimension(140, 32));
+
+        Ui.styleTable(table);
+        table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        table.getTableHeader().setFont(table.getTableHeader().getFont().deriveFont(Font.BOLD, 12f));
+        table.getColumnModel().getColumn(2).setCellRenderer(new DueRenderer());
+        table.getColumnModel().getColumn(3).setCellRenderer(new PriorityRenderer());
+        table.getColumnModel().getColumn(4).setCellRenderer(new StatusRenderer());
+        table.getColumnModel().getColumn(5).setCellRenderer(new NotesRenderer());
+        sorter = new TableRowSorter<TaskTableModel>(model);
+        sorter.setComparator(2, new Comparator<LocalDateTime>() {
+            @Override
+            public int compare(LocalDateTime first, LocalDateTime second) {
+                if (first == null) {
+                    return second == null ? 0 : 1;
+                }
+                if (second == null) {
+                    return -1;
+                }
+                return first.compareTo(second);
+            }
+        });
+        sorter.setComparator(3, new Comparator<Priority>() {
+            @Override
+            public int compare(Priority first, Priority second) {
+                return (first == null ? "" : first.displayName())
+                        .compareTo(second == null ? "" : second.displayName());
+            }
+        });
+        sorter.setComparator(4, new Comparator<TaskStatus>() {
+            @Override
+            public int compare(TaskStatus first, TaskStatus second) {
+                return (first == null ? "" : first.displayName())
+                        .compareTo(second == null ? "" : second.displayName());
+            }
+        });
+        table.setRowSorter(sorter);
+        table.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseClicked(MouseEvent e) {
+                if (e.getClickCount() == 2 && SwingUtilities.isLeftMouseButton(e)) {
+                    Task task = selectedTask();
+                    if (task != null) {
+                        actions.showTaskDetail(TasksPanel.this, task);
+                    }
+                }
+            }
+        });
+        table.getSelectionModel().addListSelectionListener(e -> {
+            if (!e.getValueIsAdjusting()) {
+                updateButtons();
+            }
+        });
+
+        ActionListener filterChanged = e -> applyFilters();
+        subjectFilter.addActionListener(filterChanged);
+        statusFilter.addActionListener(filterChanged);
+        priorityFilter.addActionListener(filterChanged);
+        deadlineFilter.addActionListener(filterChanged);
+        tagFilter.addActionListener(filterChanged);
+        search.addDocumentListener(new DocumentListener() {
+            @Override public void insertUpdate(DocumentEvent e) { applyFilters(); }
+            @Override public void removeUpdate(DocumentEvent e) { applyFilters(); }
+            @Override public void changedUpdate(DocumentEvent e) { applyFilters(); }
+        });
+
+        addButton.addActionListener(e -> actions.addTask(this));
+        editButton.addActionListener(e -> {
+            Task task = selectedTask();
+            if (task != null) {
+                actions.editTask(this, task);
+            }
+        });
+        deleteButton.addActionListener(e -> {
+            Task task = selectedTask();
+            if (task != null && Dialogs.confirm(this, "Delete task",
+                    "Delete task '" + task.getTitle() + "'?")) {
+                context.getTaskService().delete(task.getId());
+                actions.notify("Task deleted");
+                refresh();
+            }
+        });
+        toggleButton.addActionListener(e -> {
+            Task task = selectedTask();
+            if (task != null) {
+                actions.toggleTask(this, task);
+            }
+        });
+        detailButton.addActionListener(e -> {
+            Task task = selectedTask();
+            if (task != null) {
+                actions.showTaskDetail(this, task);
+            }
+        });
+
+        JPanel titles = new JPanel(new java.awt.GridLayout(2, 1, 0, 4));
+        titles.setOpaque(false);
+        titles.add(Ui.heading("Tasks"));
+        titles.add(Ui.subtitle("Plan, prioritize and keep track of what needs doing."));
+        countLabel.setHorizontalAlignment(JLabel.RIGHT);
+        JPanel header = new JPanel(new BorderLayout(16, 0));
+        header.setOpaque(false);
+        header.add(titles, BorderLayout.WEST);
+        header.add(countLabel, BorderLayout.EAST);
+
+        JPanel controls = new JPanel();
+        controls.setOpaque(false);
+        controls.setLayout(new BoxLayout(controls, BoxLayout.Y_AXIS));
+        controls.add(Ui.toolbar(search, subjectFilter, statusFilter, priorityFilter, deadlineFilter, tagFilter));
+        controls.add(Box.createVerticalStrut(10));
+        controls.add(Ui.toolbar(addButton, editButton, deleteButton, toggleButton, detailButton));
+
+        RoundPanel tableCard = Ui.card();
+        tableCard.setArc(16);
+        tableCard.setLayout(new BorderLayout(0, 14));
+        tableCard.add(controls, BorderLayout.NORTH);
+        cards.add(Ui.scroll(table), TABLE_CARD);
+        tableCard.add(cards, BorderLayout.CENTER);
+
+        JPanel empty = new JPanel(new java.awt.GridBagLayout());
+        empty.setOpaque(false);
+        JPanel inner = new JPanel();
+        inner.setLayout(new BoxLayout(inner, BoxLayout.Y_AXIS));
+        inner.setOpaque(false);
+        emptyIcon.setHorizontalAlignment(JLabel.CENTER);
+        emptyTitle.setAlignmentX(JLabel.CENTER_ALIGNMENT);
+        emptyDescription.setAlignmentX(JLabel.CENTER_ALIGNMENT);
+        inner.add(emptyIcon);
+        inner.add(Box.createVerticalStrut(12));
+        inner.add(emptyTitle);
+        inner.add(Box.createVerticalStrut(6));
+        inner.add(emptyDescription);
+        empty.add(inner);
+
+        cards.setOpaque(false);
+        cards.add(empty, EMPTY_CARD);
+        add(header, BorderLayout.NORTH);
+        add(tableCard, BorderLayout.CENTER);
+        updateButtons();
+        refresh();
+    }
+
+    @Override
+    public void refresh() {
+        tasks = context.getTaskService().findAll();
+        updateSubjectOptions();
+        updateTagOptions();
+        applyFilters();
+    }
+
+    private void updateTagOptions() {
+        Object current = tagFilter.getSelectedItem();
+        DefaultComboBoxModel<String> options = new DefaultComboBoxModel<String>();
+        options.addElement(ALL_TAGS);
+        for (com.studyworkspace.model.Tag tag : context.getTagService().findAll()) {
+            options.addElement(tag.getName());
+        }
+        if (current != null && options.getIndexOf(current) >= 0) {
+            options.setSelectedItem(current);
+        }
+        tagFilter.setModel(options);
+    }
+
+    public void setTagFilter(String tagName) {
+        if (tagName == null || tagName.trim().isEmpty()) {
+            tagFilter.setSelectedItem(ALL_TAGS);
+        } else {
+            boolean exists = false;
+            for (int i = 0; i < tagFilter.getItemCount(); i++) {
+                if (tagName.equals(tagFilter.getItemAt(i))) {
+                    exists = true;
+                    break;
+                }
+            }
+            if (!exists) {
+                tagFilter.addItem(tagName);
+            }
+            tagFilter.setSelectedItem(tagName);
+        }
+        applyFilters();
+    }
+
+    private void updateSubjectOptions() {
+        Object current = subjectFilter.getSelectedItem();
+        DefaultComboBoxModel<String> options = new DefaultComboBoxModel<String>();
+        options.addElement(ALL_SUBJECTS);
+        for (Subject subject : context.getSubjectService().findAll()) {
+            options.addElement(subject.getName());
+        }
+        if (current != null && options.getIndexOf(current) >= 0) {
+            options.setSelectedItem(current);
+        }
+        subjectFilter.setModel(options);
+    }
+
+    private void applyFilters() {
+        String query = search.getText().trim().toLowerCase(Locale.ROOT);
+        String subject = text(subjectFilter.getSelectedItem());
+        String status = text(statusFilter.getSelectedItem());
+        String priority = text(priorityFilter.getSelectedItem());
+        String deadline = text(deadlineFilter.getSelectedItem());
+        String tag = text(tagFilter.getSelectedItem());
+        LocalDateTime now = LocalDateTime.now();
+        LocalDate today = now.toLocalDate();
+
+        List<Task> filtered = new ArrayList<Task>();
+        for (Task task : tasks) {
+            if (!query.isEmpty() && !matches(task.getTitle(), query) && !matches(task.getDescription(), query)
+                    && !matches(task.getNotes(), query) && !matches(task.getSubjectName(), query)
+                    && !matches(repeatLabel(task), query) && !matches(tagNames(task), query)) {
+                continue;
+            }
+            if (!ALL_SUBJECTS.equals(subject) && !subject.equals(task.getSubjectName())) {
+                continue;
+            }
+            TaskStatus taskStatus = task.getStatus();
+            if (!ALL_STATUSES.equals(status) && !status.equals(taskStatus == null ? "" : taskStatus.displayName())) {
+                continue;
+            }
+            Priority taskPriority = task.getPriority();
+            if (!ALL_PRIORITIES.equals(priority)
+                    && !priority.equals(taskPriority == null ? "" : taskPriority.displayName())) {
+                continue;
+            }
+            if (!matchesDeadline(task, deadline, today, now)) {
+                continue;
+            }
+            if (!ALL_TAGS.equals(tag) && !hasTag(task, tag)) {
+                continue;
+            }
+            filtered.add(task);
+        }
+        visible = filtered;
+
+        model.setRowCount(0);
+        for (Task task : filtered) {
+            model.addRow(new Object[] {
+                    task.getTitle(),
+                    task.getSubjectName(),
+                    task.getDueAt(),
+                    task.getPriority(),
+                    task.getStatus(),
+                    repeatLabel(task),
+                    task.getNotes(),
+                    tagNames(task)
+            });
+        }
+
+        if (tasks.isEmpty()) {
+            emptyIcon.setIcon(Icons.get("list", 30, ThemeManager.muted()));
+            emptyTitle.setText("No tasks yet");
+            emptyDescription.setText("Use Add task to create your first task.");
+            countLabel.setText("");
+        } else {
+            emptyIcon.setIcon(Icons.get("search", 30, ThemeManager.muted()));
+            emptyTitle.setText("No matching tasks");
+            emptyDescription.setText("Adjust the filters or search term.");
+            countLabel.setText(visible.size() + " of " + tasks.size() + " tasks");
+        }
+        ((CardLayout) cards.getLayout()).show(cards,
+                tasks.isEmpty() || visible.isEmpty() ? EMPTY_CARD : TABLE_CARD);
+        updateButtons();
+    }
+
+    private boolean matchesDeadline(Task task, String deadline, LocalDate today, LocalDateTime now) {
+        LocalDateTime due = task.getDueAt();
+        TaskStatus status = task.getStatus();
+        boolean open = status != TaskStatus.COMPLETED && status != TaskStatus.CANCELLED;
+        if (TODAY.equals(deadline)) {
+            return due != null && due.toLocalDate().equals(today);
+        }
+        if (UPCOMING.equals(deadline)) {
+            return due != null && due.toLocalDate().isAfter(today);
+        }
+        if (OVERDUE.equals(deadline)) {
+            return due != null && due.isBefore(now) && open;
+        }
+        if (NO_DEADLINE.equals(deadline)) {
+            return due == null;
+        }
+        return true;
+    }
+
+    private Task selectedTask() {
+        int row = table.getSelectedRow();
+        if (row < 0) {
+            return null;
+        }
+        int modelRow = table.convertRowIndexToModel(row);
+        return modelRow >= 0 && modelRow < visible.size() ? visible.get(modelRow) : null;
+    }
+
+    private void updateButtons() {
+        Task task = selectedTask();
+        boolean selected = task != null;
+        editButton.setEnabled(selected);
+        deleteButton.setEnabled(selected);
+        toggleButton.setEnabled(selected);
+        detailButton.setEnabled(selected);
+        if (task != null) {
+            toggleButton.setText(task.getStatus() == TaskStatus.COMPLETED ? "Mark open" : "Complete");
+        } else {
+            toggleButton.setText("Toggle complete");
+        }
+    }
+
+    private boolean matches(String value, String query) {
+        return value != null && value.toLowerCase(Locale.ROOT).contains(query);
+    }
+
+    private boolean hasTag(Task task, String name) {
+        for (com.studyworkspace.model.Tag tag : task.getTags()) {
+            if (tag.getName().equalsIgnoreCase(name)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private String repeatLabel(Task task) {
+        if (task.getRecurrence() == com.studyworkspace.model.RecurrenceType.NONE) {
+            return "—";
+        }
+        String text = task.getRecurrence().displayName() + " · every " + task.getInterval();
+        if (task.getRecurrenceEnd() != null) {
+            text += " · until " + DateUtils.format(task.getRecurrenceEnd(), AppConfig.getDateFormat());
+        }
+        return text;
+    }
+
+    private String tagNames(Task task) {
+        StringBuilder builder = new StringBuilder();
+        for (com.studyworkspace.model.Tag tag : task.getTags()) {
+            if (builder.length() > 0) {
+                builder.append(", ");
+            }
+            builder.append(tag.getName());
+        }
+        return builder.toString();
+    }
+
+    private String text(Object value) {
+        return value == null ? "" : value.toString();
+    }
+
+    private static String[] statusOptions() {
+        List<String> options = new ArrayList<String>();
+        options.add(ALL_STATUSES);
+        for (TaskStatus status : TaskStatus.values()) {
+            options.add(status.displayName());
+        }
+        return options.toArray(new String[options.size()]);
+    }
+
+    private static String[] priorityOptions() {
+        List<String> options = new ArrayList<String>();
+        options.add(ALL_PRIORITIES);
+        for (Priority priority : Priority.values()) {
+            options.add(priority.displayName());
+        }
+        return options.toArray(new String[options.size()]);
+    }
+
+    private static class TaskTableModel extends DefaultTableModel {
+        TaskTableModel() {
+            super(new String[] { "Task", "Subject", "Due", "Priority", "Status", "Repeat", "Notes", "Tags" }, 0);
+        }
+
+        @Override
+        public Class<?> getColumnClass(int columnIndex) {
+            if (columnIndex == 2) {
+                return LocalDateTime.class;
+            }
+            if (columnIndex == 3) {
+                return Priority.class;
+            }
+            if (columnIndex == 4) {
+                return TaskStatus.class;
+            }
+            return String.class;
+        }
+
+        @Override
+        public boolean isCellEditable(int row, int column) {
+            return false;
+        }
+    }
+
+    private static class DueRenderer extends DefaultTableCellRenderer {
+        @Override
+        public Component getTableCellRendererComponent(JTable table, Object value, boolean isSelected,
+                                                       boolean hasFocus, int row, int column) {
+            Component component = super.getTableCellRendererComponent(table, value, isSelected, hasFocus, row, column);
+            if (value instanceof LocalDateTime) {
+                LocalDateTime due = (LocalDateTime) value;
+                setText(DateUtils.dueLabel(due));
+                if (!isSelected && due.isBefore(LocalDateTime.now())) {
+                    setForeground(ThemeManager.danger());
+                }
+            } else {
+                setText(NO_DEADLINE);
+            }
+            if (!isSelected && !(value instanceof LocalDateTime)) {
+                setForeground(ThemeManager.muted());
+            }
+            return component;
+        }
+    }
+
+    private static class PriorityRenderer extends Badge implements TableCellRenderer {
+        PriorityRenderer() {
+            super("", ThemeManager.infoBackground(), ThemeManager.infoForeground());
+            setHorizontalAlignment(SwingConstants.CENTER);
+        }
+
+        @Override
+        public Component getTableCellRendererComponent(JTable table, Object value, boolean isSelected,
+                                                       boolean hasFocus, int row, int column) {
+            Priority priority = (Priority) value;
+            setText(priority == null ? "" : priority.displayName());
+            if (priority == Priority.URGENT) {
+                setBadgeBackground(ThemeManager.dangerBackground());
+                setBadgeForeground(ThemeManager.dangerForeground());
+            } else if (priority == Priority.HIGH) {
+                setBadgeBackground(ThemeManager.warningBackground());
+                setBadgeForeground(ThemeManager.warningForeground());
+            } else if (priority == Priority.LOW) {
+                setBadgeBackground(ThemeManager.neutralBackground());
+                setBadgeForeground(ThemeManager.neutralForeground());
+            } else {
+                setBadgeBackground(ThemeManager.infoBackground());
+                setBadgeForeground(ThemeManager.infoForeground());
+            }
+            return this;
+        }
+    }
+
+    private static class StatusRenderer extends Badge implements TableCellRenderer {
+        StatusRenderer() {
+            super("", ThemeManager.warningBackground(), ThemeManager.warningForeground());
+            setHorizontalAlignment(SwingConstants.CENTER);
+        }
+
+        @Override
+        public Component getTableCellRendererComponent(JTable table, Object value, boolean isSelected,
+                                                       boolean hasFocus, int row, int column) {
+            TaskStatus status = (TaskStatus) value;
+            setText(status == null ? "" : status.displayName());
+            if (status == TaskStatus.COMPLETED) {
+                setBadgeBackground(ThemeManager.successBackground());
+                setBadgeForeground(ThemeManager.successForeground());
+            } else if (status == TaskStatus.IN_PROGRESS) {
+                setBadgeBackground(ThemeManager.infoBackground());
+                setBadgeForeground(ThemeManager.infoForeground());
+            } else if (status == TaskStatus.CANCELLED) {
+                setBadgeBackground(ThemeManager.neutralBackground());
+                setBadgeForeground(ThemeManager.neutralForeground());
+            } else {
+                setBadgeBackground(ThemeManager.warningBackground());
+                setBadgeForeground(ThemeManager.warningForeground());
+            }
+            return this;
+        }
+    }
+
+    private static class NotesRenderer extends DefaultTableCellRenderer {
+        @Override
+        public Component getTableCellRendererComponent(JTable table, Object value, boolean isSelected,
+                                                       boolean hasFocus, int row, int column) {
+            Component component = super.getTableCellRendererComponent(table, value, isSelected, hasFocus, row, column);
+            String notes = value == null ? "" : value.toString();
+            setText(FormatUtils.truncate(notes, 90));
+            setToolTipText(notes.isEmpty() ? null : notes);
+            return component;
+        }
+    }
+}
