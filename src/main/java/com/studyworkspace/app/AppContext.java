@@ -29,6 +29,7 @@ import com.studyworkspace.service.StatisticsService;
 import com.studyworkspace.service.SubjectService;
 import com.studyworkspace.service.TagService;
 import com.studyworkspace.service.TaskService;
+import com.studyworkspace.service.update.UpdateManager;
 
 public final class AppContext {
     private final AppEventBus eventBus = new AppEventBus();
@@ -47,6 +48,7 @@ public final class AppContext {
     private final AdvancedStatsService advancedStatsService;
     private final ExportService exportService;
     private final MusicService musicService;
+    private final UpdateManager updateManager;
 
     public AppContext() {
         AppConfig.load();
@@ -76,6 +78,7 @@ public final class AppContext {
         statisticsService = new StatisticsService(scheduleService, taskService, sessionRepository, activityRepository, eventBus);
         settingsService = new SettingsService(settingsRepository, eventBus);
         musicService = new MusicService(settingsService, eventBus);
+        updateManager = new UpdateManager(settingsService, eventBus);
         securityService = new SecurityService(settingsService);
         pomodoroService = new PomodoroService(pomodoroRepository, sessionRepository, activityRepository, eventBus);
         advancedStatsService = new AdvancedStatsService(sessionRepository, pomodoroRepository, taskRepository,
@@ -95,6 +98,7 @@ public final class AppContext {
     }
 
     public AppEventBus getEventBus() { return eventBus; }
+    public UpdateManager getUpdateManager() { return updateManager; }
     public SubjectService getSubjectService() { return subjectService; }
     public ScheduleService getScheduleService() { return scheduleService; }
     public TaskService getTaskService() { return taskService; }

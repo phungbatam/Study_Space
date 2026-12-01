@@ -624,14 +624,16 @@ class ApplicationIntegrationTest {
         context.getTaskService().setStatus(savedFirst.getId(), TaskStatus.COMPLETED);
         assertTrue(context.getGoalService().syncLinkedProgress() >= 1);
         Goal halfDone = context.getGoalService().findAll().stream()
-                .filter(item -> "Sync goal".equals(item.getName())).findFirst().orElseThrow();
+                .filter(item -> "Sync goal".equals(item.getName()))
+                .findFirst().orElseThrow(() -> new IllegalStateException("Sync goal missing"));
         assertEquals(50, halfDone.getProgress());
         assertEquals(GoalStatus.ACTIVE, halfDone.getStatus());
 
         context.getTaskService().setStatus(savedSecond.getId(), TaskStatus.COMPLETED);
         context.getGoalService().syncLinkedProgress();
         Goal done = context.getGoalService().findAll().stream()
-                .filter(item -> "Sync goal".equals(item.getName())).findFirst().orElseThrow();
+                .filter(item -> "Sync goal".equals(item.getName()))
+                .findFirst().orElseThrow(() -> new IllegalStateException("Sync goal missing"));
         assertEquals(100, done.getProgress());
         assertEquals(GoalStatus.COMPLETED, done.getStatus());
     }

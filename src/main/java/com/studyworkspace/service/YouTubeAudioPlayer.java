@@ -21,6 +21,7 @@ import javax.sound.sampled.LineUnavailableException;
 import javax.sound.sampled.SourceDataLine;
 
 import com.studyworkspace.service.YouTubeSearchService.Video;
+import com.studyworkspace.utils.StreamUtils;
 
 public final class YouTubeAudioPlayer {
     private static final int SAMPLE_RATE = 44100;
@@ -325,7 +326,7 @@ public final class YouTubeAudioPlayer {
         Process lookup = builder.start();
         String output;
         try (InputStream input = lookup.getInputStream()) {
-            output = new String(input.readAllBytes(), StandardCharsets.UTF_8);
+                output = new String(StreamUtils.readAllBytes(input), StandardCharsets.UTF_8);
         }
         int exit;
         try {

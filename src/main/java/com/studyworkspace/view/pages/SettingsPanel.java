@@ -66,6 +66,10 @@ import com.studyworkspace.i18n.Localization;
 import com.studyworkspace.service.DataEvents;
 import com.studyworkspace.service.MusicService;
 import com.studyworkspace.service.SecurityService;
+import com.studyworkspace.service.update.UpdateInfo;
+import com.studyworkspace.service.update.UpdateInstaller;
+import com.studyworkspace.service.update.UpdateManager;
+import com.studyworkspace.service.update.VersionInfo;
 import com.studyworkspace.utils.FileUtils;
 import com.studyworkspace.view.MainFrame;
 import com.studyworkspace.view.components.Icons;
@@ -74,6 +78,7 @@ import com.studyworkspace.view.components.RoundPanel;
 import com.studyworkspace.view.components.Ui;
 import com.studyworkspace.view.dialogs.Dialogs;
 import com.studyworkspace.view.dialogs.SecurityDialog;
+import com.studyworkspace.view.dialogs.UpdateDialog;
 
 public class SettingsPanel extends JPanel implements Refreshable {
     private static final DateTimeFormatter BACKUP_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
@@ -141,6 +146,15 @@ public class SettingsPanel extends JPanel implements Refreshable {
     private final JButton disablePinButton = Ui.ghost("Disable PIN", Icons.get("trash", 16));
     private final JButton lockNowButton = Ui.ghost("Lock now", Icons.get("check", 16));
 
+    private final JLabel updateVersionValue = valueLabel();
+    private final JLabel updateBuildValue = valueLabel();
+    private final JLabel updateBuildDateValue = valueLabel();
+    private final JLabel updateChannelValue = valueLabel();
+    private final JLabel updateLastCheckValue = valueLabel();
+    private final JCheckBox autoUpdateCheck = new JCheckBox("Automatically check for updates");
+    private final JCheckBox betaUpdates = new JCheckBox("Beta update channel");
+    private final JButton checkUpdatesButton = Ui.primary("Check for updates", Icons.get("search", 16, Color.WHITE));
+
     private boolean refreshing;
     private boolean appearanceInitialized;
 
@@ -179,7 +193,7 @@ public class SettingsPanel extends JPanel implements Refreshable {
         add(wrap, BorderLayout.CENTER);
 
         context.getEventBus().subscribe(entity -> {
-            if (DataEvents.SETTINGS.equals(entity)) {
+            if (DataEvents.SETTINGS.equals(entity) || DataEvents.UPDATES.equals(entity)) {
                 SwingUtilities.invokeLater(new Runnable() {
                     @Override
                     public void run() {
@@ -202,6 +216,7 @@ public class SettingsPanel extends JPanel implements Refreshable {
             loadStorageSettings();
             loadBackupSettings();
             loadSecuritySettings();
+            loadUpdateSettings();
         } finally {
             refreshing = false;
         }
@@ -467,13 +482,18 @@ public class SettingsPanel extends JPanel implements Refreshable {
         RoundPanel card = sectionCard(AppConfig.APP_NAME, "Personal study workspace for organizing learning.");
         JPanel body = sectionBody(card);
         int row = 0;
-        addInfoRow(body, row++, "Version", AppConfig.VERSION);
-        addInfoRow(body, row++, "Technologies", "Java 25 (LTS), Swing, FlatLaf, SQLite/JDBC, Maven");
+        addInfoRow(body, row++, "Version", VersionInfo.display());
+        addInfoRow(body, row++, "Technologies", "Java 8 compatible, Swing, FlatLaf, SQLite/JDBC, Maven");
         addInfoRow(body, row++, "V4 highlights",
                 "Music library, generated focus sounds, sleep timer, focus autoplay and 7-page navigation.");
         addInfoRow(body, row++, "Description",
                 "Manage schedules, tasks, subjects, goals, and documents in one local desktop app.");
+        addInfoRow(body, row++, "Build", VersionInfo.buildMetadata());
+        addInfoRow(body, row++, "Installation", VersionInfo.installType());
+        addInfoRow(body, row++, "Git commit", VersionInfo.gitCommit());
         addSection(content, card, 0);
+
+        addSection(content, buildUpdateCard(), 1);
 
         RoundPanel introCard = sectionCard("Giới thiệu",
                 "StudySpace là không gian học tập cá nhân, chạy hoàn toàn trên thiết bị của bạn.");
@@ -485,7 +505,7 @@ public class SettingsPanel extends JPanel implements Refreshable {
         addFullWidthRow(introBody, row++, text(
                 "Bạn có thể sao lưu cơ sở dữ liệu, khôi phục khi cần và giữ tài liệu gốc nguyên vẹn.<br>"
                         + "Giao diện hỗ trợ sáng/tối và tự làm mới khi dữ liệu thay đổi."));
-        addSection(content, introCard, 1);
+        addSection(content, introCard, 2);
 
         RoundPanel termsCard = sectionCard("Điều khoản sử dụng", "Vui lòng đọc trước khi lưu trữ dữ liệu quan trọng.");
         JPanel termsBody = sectionBody(termsCard);
@@ -499,7 +519,7 @@ public class SettingsPanel extends JPanel implements Refreshable {
         addFullWidthRow(termsBody, row++, text(
                 "5. Ứng dụng được cung cấp “như hiện tại”, không kèm bảo đảm tuyệt đối.<br>"
                         + "6. Tác giả không chịu trách nhiệm với tổn thất dữ liệu do thiết bị hoặc người dùng gây ra."));
-        addSection(content, termsCard, 2);
+        addSection(content, termsCard, 3);
 
         RoundPanel founderCard = sectionCard("Người sáng lập", "Người đứng sau ý tưởng và phát triển StudySpace.");
         JPanel founderBody = sectionBody(founderCard);
@@ -509,10 +529,76 @@ public class SettingsPanel extends JPanel implements Refreshable {
         addFullWidthRow(founderBody, row++, text(
                 "Phùng Bá Tâm khởi tạo StudySpace với mục tiêu mang đến một công cụ học tập gọn nhẹ,<br>"
                         + "dễ dùng và tôn trọng quyền riêng tư của mỗi người học."));
-        addSection(content, founderCard, 3);
+        addSection(content, founderCard, 4);
 
-        addSpacer(content, 4);
+        addSpacer(content, 5);
         return wrapTab(content);
+    }
+
+    private RoundPanel buildUpdateCard() {
+        RoundPanel card = sectionCard("Updates", "Receive new versions directly inside StudySpace.");
+        JPanel body = sectionBody(card);
+        int row = 0;
+        addStatRow(body, row++, "Current version", updateVersionValue);
+        addStatRow(body, row++, "Build number", updateBuildValue);
+        addStatRow(body, row++, "Build date", updateBuildDateValue);
+        addStatRow(body, row++, "Update channel", updateChannelValue);
+        addStatRow(body, row++, "Last checked", updateLastCheckValue);
+        addFormRow(body, row++, "", autoUpdateCheck);
+        addFormRow(body, row++, "", betaUpdates);
+        addFullWidthRow(body, row++, checkUpdatesButton);
+        autoUpdateCheck.addActionListener(e -> {
+            if (!refreshing) {
+                context.getUpdateManager().settings().setAutoCheck(autoUpdateCheck.isSelected());
+                frame.showNotification("Automatic update checks " + (autoUpdateCheck.isSelected() ? "enabled" : "disabled"),
+                        false);
+            }
+        });
+        betaUpdates.addActionListener(e -> {
+            if (!refreshing) {
+                context.getUpdateManager().settings().setBeta(betaUpdates.isSelected());
+                frame.showNotification("Update channel: " + (betaUpdates.isSelected() ? "Beta" : "Stable"), false);
+            }
+        });
+        checkUpdatesButton.addActionListener(e -> checkForUpdates());
+        return card;
+    }
+
+    private void loadUpdateSettings() {
+        UpdateManager manager = context.getUpdateManager();
+        updateVersionValue.setText(VersionInfo.display());
+        updateBuildValue.setText(VersionInfo.buildNumber());
+        updateBuildDateValue.setText(VersionInfo.buildDate());
+        updateChannelValue.setText(VersionInfo.channel());
+        long checked = manager.settings().lastCheck();
+        updateLastCheckValue.setText(checked <= 0 ? "Not checked"
+                : java.time.Instant.ofEpochMilli(checked).atZone(ZoneId.systemDefault())
+                        .format(BACKUP_TIME));
+        autoUpdateCheck.setSelected(manager.settings().autoCheck());
+        betaUpdates.setSelected(manager.settings().beta());
+        checkUpdatesButton.setEnabled(!manager.busy());
+    }
+
+    private void checkForUpdates() {
+        final UpdateManager manager = context.getUpdateManager();
+        checkUpdatesButton.setEnabled(false);
+        frame.showNotification("Checking for updates...", false);
+        manager.checkAsync((info, error) -> {
+            checkUpdatesButton.setEnabled(true);
+            if (error != null) {
+                frame.showNotification(error, true);
+                return;
+            }
+            if (info == null) {
+                frame.showNotification("You are already on the latest version.", false);
+                return;
+            }
+            if (info.version().equals(manager.settings().snoozedVersion())) {
+                frame.showNotification("Update to " + info.version() + " postponed.", false);
+                return;
+            }
+            UpdateDialog.open(frame, manager, info);
+        });
     }
 
     private void configureThemeOption(JRadioButton button, String icon) {

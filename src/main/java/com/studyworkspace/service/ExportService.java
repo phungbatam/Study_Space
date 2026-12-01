@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.TreeMap;
 
 import com.studyworkspace.config.AppConfig;
+import com.studyworkspace.service.update.VersionInfo;
 
 public class ExportService {
     private static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss");
@@ -31,7 +32,7 @@ public class ExportService {
         StringBuilder json = new StringBuilder();
         json.append("{\n");
         json.append("  \"app\": \"").append(escape(AppConfig.APP_NAME)).append("\",\n");
-        json.append("  \"version\": \"").append(escape(AppConfig.VERSION)).append("\",\n");
+        json.append("  \"version\": \"").append(escape(VersionInfo.version())).append("\",\n");
         json.append("  \"exportedAt\": \"").append(escape(LocalDateTime.now().toString())).append("\",\n");
         appendSection(json, "subjects", exports.subjects(), 4);
         appendSection(json, "schedules", exports.schedules(), 4);

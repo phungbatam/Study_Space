@@ -26,6 +26,7 @@ import javax.sound.sampled.SourceDataLine;
 
 import com.studyworkspace.app.AppEventBus;
 import com.studyworkspace.config.AppConfig;
+import com.studyworkspace.utils.StreamUtils;
 
 public final class MusicService {
     public enum State { IDLE, PLAYING, PAUSED, AMBIENT }
@@ -909,7 +910,7 @@ public final class MusicService {
                     path.toString()).start();
             String output;
             try (InputStream input = process.getInputStream()) {
-                output = new String(input.readAllBytes(), StandardCharsets.UTF_8).trim();
+                output = new String(StreamUtils.readAllBytes(input), StandardCharsets.UTF_8).trim();
             }
             process.waitFor();
             double seconds = Double.parseDouble(output.split("\\R")[0].trim());

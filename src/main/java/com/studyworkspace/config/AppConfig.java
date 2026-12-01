@@ -10,7 +10,6 @@ import java.util.Properties;
 
 public final class AppConfig {
     public static final String APP_NAME = "StudySpace";
-    public static final String VERSION = "4.0.0";
     public static final String PAGE_HOME = "home";
     public static final String PAGE_CALENDAR = "calendar";
     public static final String PAGE_STUDY = "study";

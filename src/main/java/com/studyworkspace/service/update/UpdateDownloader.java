@@ -1,0 +1,98 @@
+package com.studyworkspace.service.update;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+
+public final class UpdateDownloader {
+    private static final int CONNECT_TIMEOUT_MS = 10000;
+    private static final int READ_TIMEOUT_MS = 30000;
+    private static final long MAX_DOWNLOAD = 700L * 1024L * 1024L;
+    private static final int BUFFER_SIZE = 16384;
+
+    public interface Progress {
+        void update(long downloaded, long total);
+    }
+
+    private volatile boolean cancelled;
+
+    public void cancel() {
+        cancelled = true;
+    }
+
+    public Path download(UpdateInfo.Asset asset, Path targetDir, Progress progress) throws IOException {
+        if (asset == null) {
+            throw new IOException("The release does not contain an update package");
+        }
+        UpdateUrls.requireTrusted(asset.url());
+        if (!asset.verified()) {
+            throw new IOException("Release metadata does not contain a valid SHA-256 checksum");
+        }
+        if (asset.size() <= 0 || asset.size() > MAX_DOWNLOAD) {
+            throw new IOException("Update package has an invalid declared size");
+        }
+        cancelled = false;
+        Files.createDirectories(targetDir);
+        String fileName = asset.name().replaceAll("[^A-Za-z0-9._-]", "_");
+        Path finalPath = targetDir.resolve(fileName);
+        Path partial = targetDir.resolve(fileName + ".part");
+        HttpURLConnection connection = (HttpURLConnection) java.net.URI.create(asset.url()).toURL().openConnection();
+        connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
+        connection.setReadTimeout(READ_TIMEOUT_MS);
+        connection.setInstanceFollowRedirects(true);
+        connection.setRequestMethod("GET");
+        connection.setRequestProperty("User-Agent", "StudySpace-Updater/" + VersionInfo.version());
+        try {
+            int status = connection.getResponseCode();
+            if (status < 200 || status >= 300) {
+                throw new IOException("Update download returned HTTP " + status);
+            }
+            long remoteLength = connection.getContentLengthLong();
+            if (remoteLength > 0 && Math.abs(remoteLength - asset.size()) > Math.max(1024L, asset.size() / 20L)) {
+                throw new IOException("Update download size does not match release metadata");
+            }
+            long total = remoteLength > 0 ? remoteLength : asset.size();
+            long downloaded = 0;
+            try (InputStream input = connection.getInputStream();
+                 OutputStream output = Files.newOutputStream(partial)) {
+                byte[] buffer = new byte[BUFFER_SIZE];
+                int read;
+                while ((read = input.read(buffer)) != -1) {
+                    if (cancelled) {
+                        throw new IOException("Update download was cancelled");
+                    }
+                    downloaded += read;
+                    if (downloaded > MAX_DOWNLOAD) {
+                        throw new IOException("Update download exceeded the allowed size");
+                    }
+                    output.write(buffer, 0, read);
+                    report(progress, downloaded, total);
+                }
+            }
+            if (downloaded != asset.size()) {
+                throw new IOException("Update download is incomplete");
+            }
+            Files.move(partial, finalPath, StandardCopyOption.REPLACE_EXISTING);
+            report(progress, downloaded, downloaded);
+            return finalPath;
+        } catch (IOException e) {
+            try {
+                Files.deleteIfExists(partial);
+            } catch (IOException ignored) {
+            }
+            throw e;
+        } finally {
+            connection.disconnect();
+        }
+    }
+
+    private static void report(Progress progress, long downloaded, long total) {
+        if (progress != null) {
+            progress.update(downloaded, total);
+        }
+    }
+}

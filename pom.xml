@@ -13,7 +13,12 @@
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <maven.compiler.release>25</maven.compiler.release>
+        <maven.compiler.release>8</maven.compiler.release>
+        <maven.build.timestamp.format>yyyyMMdd</maven.build.timestamp.format>
+        <studyspace.build.number>0</studyspace.build.number>
+        <studyspace.build.channel>stable</studyspace.build.channel>
+        <studyspace.git.commit>unknown</studyspace.git.commit>
+        <studyspace.install.type>portable</studyspace.install.type>
         <flatlaf.version>3.4.1</flatlaf.version>
         <sqlite.version>3.45.3.0</sqlite.version>
         <junit.version>5.10.2</junit.version>
@@ -45,7 +50,31 @@
 
     <build>
         <finalName>study-manager</finalName>
+        <resources>
+            <resource>
+                <directory>src/main/resources</directory>
+                <filtering>false</filtering>
+                <excludes>
+                    <exclude>version.properties</exclude>
+                </excludes>
+            </resource>
+            <resource>
+                <directory>src/main/resources</directory>
+                <filtering>true</filtering>
+                <includes>
+                    <include>version.properties</include>
+                </includes>
+            </resource>
+        </resources>
         <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-resources-plugin</artifactId>
+                <version>3.3.1</version>
+                <configuration>
+                    <propertiesEncoding>UTF-8</propertiesEncoding>
+                </configuration>
+            </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
@@ -67,6 +96,27 @@
                         </manifest>
                     </archive>
                 </configuration>
+                <executions>
+                    <execution>
+                        <id>updater-jar</id>
+                        <phase>package</phase>
+                        <goals><goal>jar</goal></goals>
+                        <configuration>
+                            <classifier>updater</classifier>
+                            <archive>
+                                <manifest>
+                                    <mainClass>com.studyworkspace.updater.UpdaterMain</mainClass>
+                                </manifest>
+                            </archive>
+                            <includes>
+                                <include>com/studyworkspace/updater/**</include>
+                                <include>com/studyworkspace/service/update/Json*.class</include>
+                                <include>com/studyworkspace/service/update/UpdateVerifier*.class</include>
+                                <include>com/studyworkspace/utils/StreamUtils*.class</include>
+                            </includes>
+                        </configuration>
+                    </execution>
+                </executions>
             </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>

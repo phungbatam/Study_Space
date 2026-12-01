@@ -4,7 +4,7 @@ StudySpace là ứng dụng quản lý học tập cá nhân chạy trên máy t
 
 StudySpace không yêu cầu tài khoản, không đồng bộ đám mây và không gửi dữ liệu đi đâu khác. Mọi dữ liệu đều nằm trong thư mục người dùng trên chính máy bạn.
 
-Phiên bản hiện tại: **V4.0.0**. Dữ liệu và schema SQLite không đổi, nên có thể nâng cấp trực tiếp từ V1.1.0.
+Phiên bản hiện tại được đọc từ `version.properties` do Maven tạo ra (hiện là **V4.0.0**) và hiển thị đồng nhất ở tiêu đề, Settings và JSON export. Dữ liệu và schema SQLite không đổi, nên có thể nâng cấp trực tiếp từ V1.1.0. Ứng dụng đã hỗ trợ tự kiểm tra và tự cập nhật từ GitHub Releases.
 
 ---
 
@@ -141,7 +141,7 @@ Gồm sáu tab:
 - **Storage**: đường dẫn dữ liệu, trạng thái lưu trữ, kiểm tra tài liệu bị thiếu.
 - **Backup & Restore**: tạo, xác minh, khôi phục, xóa bản sao lưu; bật auto-backup khi thoát và giới hạn số bản lưu giữ.
 - **Security**: bật/đổi/tắt PIN, xem số vòng PBKDF2 và khóa cửa sổ ngay.
-- **About**: giới thiệu, điều khoản sử dụng và thông tin người sáng lập **Phùng Bá Tâm**.
+- **About**: giới thiệu, điều khoản sử dụng, thông tin người sáng lập **Phùng Bá Tâm** và thẻ **Updates** xem phiên bản/build, bật/tắt auto-check, chọn kênh Stable/Beta và cập nhật ngay. Khi có bản mới, một popup hiện trong ứng dụng với ghi chú release, kích thước, tiến trình tải và nút cài đặt; **Remind me later** ghi nhớ phiên bản đã tạm hoãn.
 
 ---
 
@@ -151,10 +151,11 @@ Gồm sáu tab:
 
 | Mục | Yêu cầu |
 | --- | --- |
-| JDK để build | JDK 25 (LTS) |
-| Java để chạy | Java 25 (LTS) |
+| JDK để build | JDK 25 trở lên, bắt buộc để dùng `jpackage` |
+| Java để chạy fat jar | Java 8 trở lên (source đã tương thích Java 8); khuyến nghị Java 25 |
+| Java khi dùng installer | Do installer bundle runtime, không cần cài Java riêng |
 | Maven | Maven 3.9+ khi build từ source |
-| Hệ điều hành | Bất kỳ nền tảng nào có Java; `run.bat` dành cho Windows |
+| Hệ điều hành | Bất kỳ nền tảng nào có Java; cập nhật tại chỗ hiện hỗ trợ Windows installer |
 
 ### 3.2 Build và chạy từ source
 
@@ -165,7 +166,7 @@ mvn clean package
 java -jar target\study-manager.jar
 ```
 
-Kết quả là file `target\study-manager.jar` — một fat jar đã gồm FlatLaf, FlatLaf Extras, Jsvg và SQLite JDBC, nhưng **chưa gồm JVM**. Máy chạy cần Java 25 trở lên.
+Kết quả là `target\study-manager.jar` (fat jar gồm FlatLaf, FlatLaf Extras, Jsvg và SQLite JDBC, **chưa gồm JVM**) và `target\study-manager-updater.jar` (helper cập nhật độc lập). Fat jar chạy được với Java 8 trở lên. Metadata build nằm trong `target\classes\version.properties`.
 
 Trong lúc phát triển cũng có thể chạy trực tiếp:
 
@@ -188,22 +189,32 @@ run.bat
 - Chuyển tiếp mọi tham số bạn truyền vào `run.bat` cho `java -jar`.
 - Báo lỗi rõ ràng nếu chưa có `target\study-manager.jar`.
 
-### 3.4 Đóng gói thành `.exe`
+### 3.4 Đóng gói thành `.exe` và gói cập nhật
 
-File cài đặt chính thức được tạo từ script `installer/StudySpace.iss` bằng Inno Setup 6 trở lên. Tên file luôn cố định, không kèm mã ngẫu nhiên:
-
-```text
-dist/StudySpace_V4.0.0_Setup.exe
-```
-
-Quy trình đóng gói:
+Chỉ cần chạy một script; phiên bản không còn phải sửa tay ở nhiều nơi:
 
 ```bat
-mvn clean package
 build-installer.bat
 ```
 
-Script dùng `jpackage` để tạo `StudySpace.exe` kèm runtime Java 25, sau đó Inno Setup đóng gói thành installer cài theo từng người dùng vào `%LOCALAPPDATA%\StudySpace`. Phiên bản được giữ đồng nhất giữa `AppConfig.VERSION`, `jpackage` và script installer (hiện là `4.0.0`), nên tiêu đề ứng dụng và tên file cài luôn khớp nhau.
+Script sẽ build Maven với metadata build, đọc phiên bản từ `target\classes\version.properties`, dùng `jpackage` tạo app image có runtime, rồi Inno Setup tạo installer cài theo từng người dùng vào `%LOCALAPPDATA%\StudySpace`. Kết quả trong `dist\`:
+
+```text
+StudySpace-Setup.exe      installer cố định cho mỗi release
+StudySpace-Update.zip     gói tự cập nhật, KHÔNG chứa runtime/updater/dữ liệu người dùng
+latest.json               manifest kèm SHA-256 và kích thước của file zip
+```
+
+Biến môi trường tùy chọn: `STUDYSPACE_JDK`, `JAVA_HOME`, `APP_BUILD_NUMBER`, `APP_BUILD_CHANNEL`, `APP_GIT_COMMIT`, `STUDYSPACE_VERSION` (dùng để kiểm tra tag CI khớp phiên bản build).
+
+### 3.5 Cập nhật tự động
+
+- Ứng dụng gọi GitHub Releases API (`/releases/latest` cho Stable, `/releases` cho Beta) tối đa sau mỗi 6 giờ hoặc khi bấm **Check for updates**.
+- Release nên đính kèm `latest.json`; file này cung cấp `sha256`, `size` và URL tải đáng tin cậy. Nếu thiếu manifest, ứng dụng vẫn báo có bản mới nhưng từ chối cài để tránh tải file không xác thực.
+- Khi người dùng xác nhận, `StudySpace-Update.zip` được tải vào `~/.studyspace/updates/downloads`, kiểm tra SHA-256/kích thước và quét path traversal.
+- Tiến trình `updater.jar` chờ app đóng, backup các file replaceable vào `%LOCALAPPDATA%\.studyspace-updater\backup`, giải nén gói mới, thay file và khởi động lại StudySpace. Nếu lỗi, backup được khôi phục tự động.
+- Dữ liệu người dùng trong `~/.studyspace` (DB, settings, documents, backups, exports, music) **không bao giờ** nằm trong gói cập nhật và không bị ghi đè.
+- GitHub Actions trong `.github/workflows/release.yml` tự đóng gói và publish 3 asset trên khi push tag `v*`. Tag chứa `-` được đánh dấu prerelease/beta.
 
 ---
 
@@ -1057,7 +1068,7 @@ Nếu chọn **Delete series**, toàn bộ chuỗi bị xóa.
 ## 14. Giới hạn cần biết
 
 - Không có tài khoản, đồng bộ đám mây hoặc đa thiết bị.
-- Fat jar không kèm JVM.
+- Fat jar không kèm JVM; installer thì có. Tự cập nhật tại chỗ chỉ hỗ trợ bản cài Windows, không hỗ trợ chạy từ fat jar.
 - Gói ngôn ngữ hiện phủ các nhãn, button, tab, tooltip và header bảng phổ biến; một số nội dung động hoặc tên do người dùng nhập giữ nguyên.
 - Icon SVG thiếu hoặc lỗi sẽ rơi về icon dự phòng đơn sắc thay vì hiển thị dấu lỗi màu đỏ.
 - Không gian làm việc chỉ lưu trong thư mục người dùng hiện tại.
@@ -1083,7 +1094,10 @@ Nếu chọn **Delete series**, toàn bộ chuỗi bị xóa.
 | Vấn đề | Cách xử lý |
 | --- | --- |
 | `Built jar not found. Run: mvn clean package` | Chạy `mvn clean package` trước khi dùng `run.bat` |
-| Không chạy được jar | Kiểm tra `java -version`, cần Java 25 trở lên |
+| Không chạy được jar | Kiểm tra `java -version`, cần Java 8 trở lên (khuyến nghị 25) |
+| Báo "Updater component is missing" | Dùng installer chính thức; bản chạy từ fat jar không tự cập nhật được |
+| Báo "Release metadata does not contain a valid SHA-256 checksum" | Release thiếu hoặc sai `latest.json`; hãy đăng bản vá kèm manifest |
+| Update báo failed rồi app mở lại cũ | Kiểm tra `%LOCALAPPDATA%\.studyspace-updater\updater.log`; backup đã được tự khôi phục |
 | Build báo jar bị khóa | Đóng mọi cửa sổ StudySpace đang chạy rồi build lại |
 | Tài liệu báo missing | Kiểm tra đường dẫn gốc; với Managed có thể thêm lại từ file gốc |
 | Không mở được tài liệu | Kiểm tra file có tồn tại và hệ điều hành có ứng dụng mở định dạng đó không |
@@ -1107,11 +1121,16 @@ src/main/java/com/studyworkspace/
   controller/   điều phối action từ UI
   model/        các lớp dữ liệu
   repository/   JDBC repository
-  service/      logic nghiệp vụ
-  view/         frame, panel, dialog, component Swing
-  utils/        helper định dạng, ngày, file
+   service/      logic nghiệp vụ
+   service/update/  version, GitHub check, checksum, download, installer
+   updater/      helper Java độc lập chạy sau khi app đóng
+   view/         frame, panel, dialog, component Swing
+   utils/        helper định dạng, ngày, file
+src/main/resources/version.properties  template metadata do Maven filter
 src/main/resources/icons/  icon SVG
 src/main/resources/i18n/   bảng dịch tiếng Việt
+scripts/create-update-package.ps1  tạo zip + latest.json
+.github/workflows/         CI và release tự động
 src/test/java/             integration tests
 ```
 
@@ -1125,14 +1144,13 @@ mvn test
 mvn exec:java
 ```
 
-Integration test dùng SQLite tạm và kiểm tra CRUD, lặp lịch/ghi study session, override trạng thái/ghi chú từng buổi và reset override, status mặc định của chuỗi lịch, backup/restore/xóa backup, xác minh backup read-only và từ chối file không phải SQLite, auto-backup retention, kiểm tra file bị thiếu, lịch sử activity, đổi tên/màu/xóa tag, thống kê breakdown theo tag, completed_at khi lưu task Completed, công việc lặp tạo phiên kế tiếp kèm tag và reminder, xóa phiên focus kèm study session, cấu hình focus/countdown, hash/xác thực PIN, hợp nhất môn học theo transaction, quét thư viện nhạc và lưu thiết lập âm lượng/repeat/shuffle, parse kết quả/URL YouTube và trạng thái player audio, dịch qua lại English/Vietnamese
- và icon dự phòng khi thiếu SVG.
+Integration test dùng SQLite tạm và kiểm tra CRUD, lặp lịch/ghi study session, backup/restore, tag, thống kê, PIN, hợp nhất môn học, nhạc/YouTube và i18n. `UpdateSystemTest` kiểm tra so sánh SemVer, parse manifest/release GitHub, ưu tiên manifest có checksum, từ chối URL không đáng tin, chặn path traversal/runtime/updater/DB trong zip và xác minh SHA-256.
 
 ### 16.3 Kiến trúc ngắn
 
 - `Application` nạp config, cài `Localization`, áp theme, tạo `AppContext` và `MainFrame` trên EDT.
 - `AppContext` khởi tạo DB/migration và wire repository/service.
-- `AppEventBus` phát sự kiện `subjects`, `schedules`, `tasks`, `goals`, `folders`, `documents`, `settings`, `activity`, `tags`, `pomodoro`, `reminders`, `music`.
+- `AppEventBus` phát sự kiện `subjects`, `schedules`, `tasks`, `goals`, `folders`, `documents`, `settings`, `activity`, `tags`, `pomodoro`, `reminders`, `music`, `updates`.
 - Các panel đăng ký sự kiện và tự refresh bằng `SwingWorker` để tránh block UI.
 - `MusicPanel` dùng `MusicService` cho nhạc địa phương/focus sound, `YouTubeSearchService` để tìm và `YouTubeAudioPlayer` để phát audio trực tuyến không API key.
 - Schema hiện tại là migration version 8.

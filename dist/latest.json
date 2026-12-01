@@ -1,0 +1,18 @@
+
+{
+  "version": "1.0.0",
+  "tag": "V1.0.0",
+  "notes": "See the release page for details.",
+  "publishedAt": "2026-12-01T12:39:25Z",
+  "htmlUrl": "https://github.com/phungbatam/Study_Space/releases/tag/V1.0.0",
+  "prerelease": false,
+  "channel": "Stable",
+  "assets": [
+    {
+      "name": "StudySpace-Update.zip",
+      "url": "https://github.com/phungbatam/Study_Space/releases/download/V1.0.0/StudySpace-Update.zip",
+      "size": 15893279,
+      "sha256": "efde4db3f3dbbb7589903c0d342ae9a88007ee0609eb528fb967998ebeb56364"
+    }
+  ]
+}

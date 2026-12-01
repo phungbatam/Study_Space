@@ -1,13 +1,11 @@
 package com.studyworkspace.service;
 
 import java.io.IOException;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
 import java.net.URI;
 import java.net.URLEncoder;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -15,12 +13,12 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import com.studyworkspace.utils.StreamUtils;
+
 public final class YouTubeSearchService {
     private static final int DEFAULT_LIMIT = 12;
-    private static final HttpClient CLIENT = HttpClient.newBuilder()
-            .connectTimeout(Duration.ofSeconds(10))
-            .followRedirects(HttpClient.Redirect.NORMAL)
-            .build();
+    private static final int CONNECT_TIMEOUT_MS = 10000;
+    private static final int READ_TIMEOUT_MS = 15000;
 
     private static final Pattern VIDEO_ID = Pattern.compile("\"videoId\"\\s*:\\s*\"([A-Za-z0-9_-]{11})\"");
     private static final Pattern TITLE_RUNS = Pattern.compile(
@@ -66,24 +64,25 @@ public final class YouTubeSearchService {
         if (query == null || query.trim().isEmpty()) {
             return results;
         }
-        HttpRequest request = HttpRequest.newBuilder(URI.create(searchUrl(query)))
-                .header("Accept-Language", "en-US,en;q=0.9,vi;q=0.8")
-                .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-                        + "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36")
-                .timeout(Duration.ofSeconds(15))
-                .GET()
-                .build();
-        HttpResponse<String> response;
+        HttpURLConnection connection = (HttpURLConnection) URI.create(searchUrl(query)).toURL().openConnection();
+        connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
+        connection.setReadTimeout(READ_TIMEOUT_MS);
+        connection.setInstanceFollowRedirects(true);
+        connection.setRequestMethod("GET");
+        connection.setRequestProperty("Accept-Language", "en-US,en;q=0.9,vi;q=0.8");
+        connection.setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                + "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36");
         try {
-            response = CLIENT.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new IOException("YouTube search interrupted", e);
+            int status = connection.getResponseCode();
+            if (status < 200 || status >= 300) {
+                throw new IOException("YouTube returned HTTP " + status);
+            }
+            try (InputStream input = connection.getInputStream()) {
+                return parse(new String(StreamUtils.readAllBytes(input), StandardCharsets.UTF_8), DEFAULT_LIMIT);
+            }
+        } finally {
+            connection.disconnect();
         }
-        if (response.statusCode() < 200 || response.statusCode() >= 300) {
-            throw new IOException("YouTube returned HTTP " + response.statusCode());
-        }
-        return parse(response.body(), DEFAULT_LIMIT);
     }
 
     public static List<Video> parse(String html, int limit) {
@@ -113,7 +112,11 @@ public final class YouTubeSearchService {
 
     public static String searchUrl(String query) {
         String safe = query == null ? "" : query.trim();
-        return "https://www.youtube.com/results?search_query=" + URLEncoder.encode(safe, StandardCharsets.UTF_8);
+        try {
+            return "https://www.youtube.com/results?search_query=" + URLEncoder.encode(safe, "UTF-8");
+        } catch (java.io.UnsupportedEncodingException e) {
+            return "https://www.youtube.com/results?search_query=" + safe.replace(" ", "%20");
+        }
     }
 
     public static String watchUrl(String id) {

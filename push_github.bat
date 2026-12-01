@@ -1,8 +1,6 @@
-git status
-git commit -m "Add StudySpace source code"
-git push origin main
-git rm -r --cached build target
-git add .gitignore
 git add .
-git commit -m "Add gitignore and clean build artifacts"
-git push origin main
+git commit -m "Describe your changes"
+git push
+
+@REM  git tag v1.0.0
+@REM  git push origin v1.0.0

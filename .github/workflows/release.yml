@@ -1,0 +1,63 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      - name: Install Inno Setup
+        run: choco install innosetup -y --no-progress
+
+      - name: Apply release version
+        shell: pwsh
+        run: |
+          $rawTag = '${{ github.ref_name }}'
+          $version = $rawTag.TrimStart('v')
+          $pom = Get-Content -LiteralPath 'pom.xml' -Raw
+          $updated = [regex]::Replace($pom, '<version>4\.0\.0</version>', "<version>$version</version>", 1)
+          if ($updated -eq $pom -and $version -ne '4.0.0') {
+            throw 'Could not update the project version in pom.xml.'
+          }
+          [System.IO.File]::WriteAllText((Join-Path $pwd 'pom.xml'), $updated, (New-Object System.Text.UTF8Encoding($false)))
+          "STUDYSPACE_VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          if ($version.Contains('-')) {
+            "APP_BUILD_CHANNEL=beta" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          } else {
+            "APP_BUILD_CHANNEL=stable" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          }
+
+      - name: Build installer and update package
+        shell: cmd
+        env:
+          APP_BUILD_NUMBER: ${{ github.run_number }}
+          APP_GIT_COMMIT: ${{ github.sha }}
+        run: call build-installer.bat
+
+      - name: Publish GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          generate_release_notes: true
+          files: |
+            dist/StudySpace-Setup.exe
+            dist/StudySpace-Update.zip
+            dist/latest.json

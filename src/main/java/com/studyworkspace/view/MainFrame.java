@@ -28,6 +28,7 @@ import com.studyworkspace.controller.NavigationController;
 import com.studyworkspace.i18n.Localization;
 import com.studyworkspace.model.Reminder;
 import com.studyworkspace.service.SecurityService;
+import com.studyworkspace.service.update.VersionInfo;
 import com.studyworkspace.view.components.Icons;
 import com.studyworkspace.view.components.Refreshable;
 import com.studyworkspace.view.components.RoundPanel;
@@ -58,7 +59,7 @@ public class MainFrame extends JFrame {
     private final JLabel toastLabel = new JLabel();
 
     public MainFrame(AppContext context) {
-        super(AppConfig.APP_NAME + " V" + AppConfig.VERSION + " — Personal Study Workspace");
+        super(AppConfig.APP_NAME + " " + VersionInfo.display() + " — Personal Study Workspace");
         setIconImages(Icons.windowImages());
         this.context = context;
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);

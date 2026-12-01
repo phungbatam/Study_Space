@@ -15,6 +15,7 @@ import javax.swing.JPanel;
 import com.studyworkspace.app.AppContext;
 import com.studyworkspace.app.ThemeManager;
 import com.studyworkspace.config.AppConfig;
+import com.studyworkspace.service.update.VersionInfo;
 import com.studyworkspace.view.MainFrame;
 
 public class Sidebar extends JPanel {
@@ -64,7 +65,7 @@ public class Sidebar extends JPanel {
             frame.repaint();
         });
         footer.add(themeToggle, constraints);
-        JLabel version = Ui.subtitle("Version " + AppConfig.VERSION);
+        JLabel version = Ui.subtitle("Version " + VersionInfo.version());
         constraints.gridy = 1;
         constraints.insets = new Insets(10, 0, 0, 0);
         footer.add(version, constraints);

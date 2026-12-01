@@ -13,6 +13,7 @@ public final class DataEvents {
     public static final String POMODORO = "pomodoro";
     public static final String REMINDERS = "reminders";
     public static final String MUSIC = "music";
+    public static final String UPDATES = "updates";
 
     private DataEvents() {
     }
