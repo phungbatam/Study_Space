@@ -1140,5 +1140,4 @@ Integration test dùng SQLite tạm và kiểm tra CRUD, lặp lịch/ghi study 
 ### 16.4 Người sáng lập
 
 StudySpace được sáng lập và phát triển bởi **Phùng Bá Tâm**. Thông tin này cũng hiển thị trong Settings → About.
-#   S t u d y _ S p a c e  
- 
+#
