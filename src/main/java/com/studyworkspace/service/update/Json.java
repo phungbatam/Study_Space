@@ -83,6 +83,90 @@ public final class Json {
         return result.append('"').toString();
     }
 
+    public static String write(Object value) {
+        StringBuilder result = new StringBuilder();
+        writeValue(result, value, -1, 0);
+        return result.toString();
+    }
+
+    public static String writePretty(Object value) {
+        return writePretty(value, 2);
+    }
+
+    public static String writePretty(Object value, int indent) {
+        StringBuilder result = new StringBuilder();
+        writeValue(result, value, indent, 0);
+        return result.append('\n').toString();
+    }
+
+    private static void writeValue(StringBuilder out, Object value, int indent, int depth) {
+        if (value == null) {
+            out.append("null");
+        } else if (value instanceof String) {
+            out.append(quote((String) value));
+        } else if (value instanceof Boolean || value instanceof Number) {
+            out.append(String.valueOf(value));
+        } else if (value instanceof Map) {
+            writeObject(out, (Map<?, ?>) value, indent, depth);
+        } else if (value instanceof List) {
+            writeArray(out, (List<?>) value, indent, depth);
+        } else {
+            out.append(quote(String.valueOf(value)));
+        }
+    }
+
+    private static void writeObject(StringBuilder out, Map<?, ?> map, int indent, int depth) {
+        if (map.isEmpty()) {
+            out.append("{}");
+            return;
+        }
+        out.append('{');
+        boolean first = true;
+        for (Map.Entry<?, ?> entry : map.entrySet()) {
+            if (!first) {
+                out.append(',');
+            }
+            first = false;
+            newLine(out, indent, depth + 1);
+            out.append(quote(String.valueOf(entry.getKey()))).append(':');
+            if (indent >= 0) {
+                out.append(' ');
+            }
+            writeValue(out, entry.getValue(), indent, depth + 1);
+        }
+        newLine(out, indent, depth);
+        out.append('}');
+    }
+
+    private static void writeArray(StringBuilder out, List<?> list, int indent, int depth) {
+        if (list.isEmpty()) {
+            out.append("[]");
+            return;
+        }
+        out.append('[');
+        boolean first = true;
+        for (Object item : list) {
+            if (!first) {
+                out.append(',');
+            }
+            first = false;
+            newLine(out, indent, depth + 1);
+            writeValue(out, item, indent, depth + 1);
+        }
+        newLine(out, indent, depth);
+        out.append(']');
+    }
+
+    private static void newLine(StringBuilder out, int indent, int depth) {
+        if (indent < 0) {
+            return;
+        }
+        out.append('\n');
+        for (int i = 0; i < indent * depth; i++) {
+            out.append(' ');
+        }
+    }
+
     private static final class Parser {
         private final String text;
         private int index;

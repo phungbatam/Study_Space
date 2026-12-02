@@ -2,8 +2,12 @@ package com.studyworkspace.app;
 
 import java.awt.Color;
 import java.awt.Font;
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 
 import javax.swing.UIManager;
 
@@ -11,6 +15,7 @@ import com.formdev.flatlaf.FlatDarkLaf;
 import com.formdev.flatlaf.FlatLightLaf;
 import com.formdev.flatlaf.FlatLaf;
 import com.studyworkspace.config.AppConfig;
+import com.studyworkspace.config.ConfigurationManager;
 
 public final class ThemeManager {
     private static final Map<String, Color> ACCENTS = new LinkedHashMap<String, Color>();
@@ -28,17 +33,38 @@ public final class ThemeManager {
     private static String accentName = "Indigo";
     private static String density = "comfortable";
     private static int fontScale = 100;
+    private static String fontFamily = "";
+    private static boolean systemDark;
+    private static boolean systemThemeDetected;
 
     private ThemeManager() {
     }
 
     public static void apply(String theme) {
-        accentName = normalizeName(AppConfig.getAccent(), "Indigo", ACCENTS);
-        accent = ACCENTS.get(accentName);
-        density = normalizeName(AppConfig.getDensity(), "Comfortable", densities());
-        fontScale = AppConfig.getFontScale();
+        apply(theme, AppConfig.getAccent(), "", AppConfig.getDensity(), AppConfig.getFontScale(), "");
+    }
+
+    public static void apply(ConfigurationManager configuration) {
+        apply(configuration.getString("appearance.theme", "light"),
+                configuration.getString("appearance.accent", "Indigo"),
+                configuration.getString("appearance.accentColor", ""),
+                configuration.getString("appearance.density", "Comfortable"),
+                configuration.getInteger("appearance.fontScale", 100),
+                configuration.getString("appearance.fontFamily", ""));
+    }
+
+    public static void apply(String theme, String requestedAccent, String customAccent, String requestedDensity,
+            int requestedFontScale, String requestedFontFamily) {
+        accentName = normalizeName(requestedAccent, "Indigo", ACCENTS);
+        Color custom = parseColor(customAccent);
+        accent = custom == null ? ACCENTS.get(accentName) : custom;
+        density = normalizeName(requestedDensity, "Comfortable", densities());
+        fontScale = Math.max(60, Math.min(200, requestedFontScale));
+        fontFamily = requestedFontFamily == null ? "" : requestedFontFamily.trim();
+        String resolvedTheme = "system".equalsIgnoreCase(theme)
+                ? (systemDark ? "dark" : "light") : theme;
         try {
-            if ("dark".equalsIgnoreCase(theme)) {
+            if ("dark".equalsIgnoreCase(resolvedTheme)) {
                 FlatLaf.setup(new FlatDarkLaf());
             } else {
                 FlatLaf.setup(new FlatLightLaf());
@@ -246,7 +272,109 @@ public final class ThemeManager {
             if (font == null) {
                 font = new Font(Font.DIALOG, Font.PLAIN, 13);
             }
+            if (!fontFamily.isEmpty()) {
+                font = new Font(fontFamily, font.getStyle(), font.getSize());
+            }
             UIManager.put(key, font.deriveFont(font.getSize2D() * fontScale / 100f));
+        }
+    }
+
+    public static void registerAccent(String name, Color color) {
+        if (name == null || name.trim().isEmpty() || color == null) {
+            return;
+        }
+        ACCENTS.put(name.trim(), color);
+    }
+
+    public static void detectSystemTheme() {
+        if (systemThemeDetected) {
+            return;
+        }
+        systemThemeDetected = true;
+        String property = System.getProperty("studyspace.systemDark");
+        if (property != null && !property.trim().isEmpty()) {
+            systemDark = Boolean.parseBoolean(property.trim());
+            return;
+        }
+        String environment = System.getenv("STUDYSPACE_SYSTEM_DARK");
+        if (environment != null && !environment.trim().isEmpty()) {
+            systemDark = Boolean.parseBoolean(environment.trim());
+            return;
+        }
+        String os = System.getProperty("os.name", "").toLowerCase();
+        if (os.contains("win")) {
+            systemDark = windowsDarkMode();
+        } else if (os.contains("mac")) {
+            systemDark = macDarkMode();
+        }
+    }
+
+    public static boolean systemDarkMode() {
+        return systemDark;
+    }
+
+    private static boolean windowsDarkMode() {
+        Process process = null;
+        try {
+            process = new ProcessBuilder("reg", "query",
+                    "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+                    "/v", "AppsUseLightTheme").redirectErrorStream(true).start();
+            boolean dark = false;
+            try (BufferedReader reader = new BufferedReader(
+                    new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    String trimmed = line.trim();
+                    if (trimmed.contains("AppsUseLightTheme")) {
+                        dark = trimmed.endsWith("0x0") || trimmed.endsWith(" 0");
+                    }
+                }
+            }
+            process.waitFor(2, TimeUnit.SECONDS);
+            return dark;
+        } catch (Exception e) {
+            return false;
+        } finally {
+            if (process != null) {
+                process.destroy();
+            }
+        }
+    }
+
+    private static boolean macDarkMode() {
+        Process process = null;
+        try {
+            process = new ProcessBuilder("defaults", "read", "-g", "AppleInterfaceStyle")
+                    .redirectErrorStream(true).start();
+            boolean dark = false;
+            try (BufferedReader reader = new BufferedReader(
+                    new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
+                String line = reader.readLine();
+                dark = line != null && line.trim().equalsIgnoreCase("Dark");
+            }
+            process.waitFor(2, TimeUnit.SECONDS);
+            return dark;
+        } catch (Exception e) {
+            return false;
+        } finally {
+            if (process != null) {
+                process.destroy();
+            }
+        }
+    }
+
+    private static Color parseColor(String value) {
+        if (value == null) {
+            return null;
+        }
+        String text = value.trim();
+        if (!text.matches("#[0-9A-Fa-f]{6}")) {
+            return null;
+        }
+        try {
+            return new Color(Integer.parseInt(text.substring(1), 16));
+        } catch (RuntimeException e) {
+            return null;
         }
     }
 

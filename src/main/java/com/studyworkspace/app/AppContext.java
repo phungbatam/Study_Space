@@ -1,6 +1,12 @@
 package com.studyworkspace.app;
 
+import com.studyworkspace.command.CommandRegistry;
+import com.studyworkspace.command.KeybindingManager;
 import com.studyworkspace.config.AppConfig;
+import com.studyworkspace.config.AppConfigBridge;
+import com.studyworkspace.config.ConfigurationManager;
+import com.studyworkspace.config.SettingsServiceBridge;
+import com.studyworkspace.config.plugin.PluginManager;
 import com.studyworkspace.database.DatabaseManager;
 import com.studyworkspace.repository.ActivityRepository;
 import com.studyworkspace.repository.DocumentRepository;
@@ -49,6 +55,10 @@ public final class AppContext {
     private final ExportService exportService;
     private final MusicService musicService;
     private final UpdateManager updateManager;
+    private final ConfigurationManager configurationManager;
+    private final CommandRegistry commandRegistry;
+    private final KeybindingManager keybindingManager;
+    private final PluginManager pluginManager;
 
     public AppContext() {
         AppConfig.load();
@@ -95,9 +105,30 @@ public final class AppContext {
             @Override public Iterable<?> focusSessions() { return pomodoroService.recent(500); }
         });
         settingsService.syncToConfig();
+
+        configurationManager = new ConfigurationManager(AppConfig.getConfigDir());
+        configurationManager.addLegacyBridge(new AppConfigBridge());
+        configurationManager.addLegacyBridge(new SettingsServiceBridge(settingsService));
+        configurationManager.load();
+        commandRegistry = new CommandRegistry();
+        keybindingManager = new KeybindingManager(configurationManager, commandRegistry);
+        pluginManager = new PluginManager(configurationManager.pluginsDir(), commandRegistry);
     }
 
     public AppEventBus getEventBus() { return eventBus; }
+
+    public ConfigurationManager getConfigurationManager() { return configurationManager; }
+
+    public CommandRegistry getCommandRegistry() { return commandRegistry; }
+
+    public KeybindingManager getKeybindingManager() { return keybindingManager; }
+
+    public PluginManager getPluginManager() { return pluginManager; }
+
+    public void close() {
+        pluginManager.close();
+        configurationManager.close();
+    }
     public UpdateManager getUpdateManager() { return updateManager; }
     public SubjectService getSubjectService() { return subjectService; }
     public ScheduleService getScheduleService() { return scheduleService; }

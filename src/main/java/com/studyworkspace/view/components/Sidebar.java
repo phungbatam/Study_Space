@@ -7,6 +7,12 @@ import java.awt.FlowLayout;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import javax.swing.JButton;
 import javax.swing.JLabel;
@@ -15,19 +21,33 @@ import javax.swing.JPanel;
 import com.studyworkspace.app.AppContext;
 import com.studyworkspace.app.ThemeManager;
 import com.studyworkspace.config.AppConfig;
+import com.studyworkspace.config.ConfigurationManager;
+import com.studyworkspace.config.plugin.WorkspaceRegistry;
 import com.studyworkspace.service.update.VersionInfo;
 import com.studyworkspace.view.MainFrame;
 
 public class Sidebar extends JPanel {
-    private final java.util.Map<String, NavButton> buttons = new java.util.HashMap<String, NavButton>();
+    private final Map<String, NavButton> buttons = new LinkedHashMap<String, NavButton>();
+    private final Map<String, NavItem> navItems = new LinkedHashMap<String, NavItem>();
+    private final AppContext context;
     private final MainFrame frame;
     private final JLabel logo = new JLabel();
+    private final JPanel menu = new JPanel(new GridBagLayout());
     private final JButton themeToggle = Ui.ghost("Dark mode", null);
 
     public Sidebar(AppContext context, MainFrame frame) {
+        this.context = context;
         this.frame = frame;
         setPreferredSize(new Dimension(232, 0));
         setLayout(new BorderLayout());
+
+        navItems.put(AppConfig.PAGE_HOME, new NavItem("Home", "home"));
+        navItems.put(AppConfig.PAGE_CALENDAR, new NavItem("Calendar", "calendar"));
+        navItems.put(AppConfig.PAGE_STUDY, new NavItem("Study Manager", "study"));
+        navItems.put(AppConfig.PAGE_FOCUS, new NavItem("Focus", "clock"));
+        navItems.put(AppConfig.PAGE_INSIGHTS, new NavItem("Insights", "grid"));
+        navItems.put(AppConfig.PAGE_MUSIC, new NavItem("Music", "music"));
+        navItems.put(AppConfig.PAGE_SETTINGS, new NavItem("Settings", "settings"));
 
         JPanel header = new JPanel(new FlowLayout(FlowLayout.LEFT, 16, 22));
         header.setOpaque(false);
@@ -36,16 +56,8 @@ public class Sidebar extends JPanel {
         header.add(name);
         add(header, BorderLayout.NORTH);
 
-        JPanel menu = new JPanel(new GridBagLayout());
         menu.setOpaque(false);
         menu.setBorder(javax.swing.BorderFactory.createEmptyBorder(12, 14, 12, 14));
-        addNavButton(menu, AppConfig.PAGE_HOME, "Home", "home", 0);
-        addNavButton(menu, AppConfig.PAGE_CALENDAR, "Calendar", "calendar", 1);
-        addNavButton(menu, AppConfig.PAGE_STUDY, "Study Manager", "study", 2);
-        addNavButton(menu, AppConfig.PAGE_FOCUS, "Focus", "clock", 3);
-        addNavButton(menu, AppConfig.PAGE_INSIGHTS, "Insights", "grid", 4);
-        addNavButton(menu, AppConfig.PAGE_MUSIC, "Music", "music", 5);
-        addNavButton(menu, AppConfig.PAGE_SETTINGS, "Settings", "settings", 6);
         add(menu, BorderLayout.CENTER);
 
         JPanel footer = new JPanel(new GridBagLayout());
@@ -58,11 +70,7 @@ public class Sidebar extends JPanel {
         constraints.fill = GridBagConstraints.HORIZONTAL;
         themeToggle.addActionListener(e -> {
             String next = ThemeManager.isDark() ? "light" : "dark";
-            context.getSettingsService().set("appearance.theme", next);
-            ThemeManager.apply(next);
-            javax.swing.SwingUtilities.updateComponentTreeUI(frame);
-            frame.revalidate();
-            frame.repaint();
+            context.getConfigurationManager().set("appearance.theme", next);
         });
         footer.add(themeToggle, constraints);
         JLabel version = Ui.subtitle("Version " + VersionInfo.version());
@@ -71,7 +79,46 @@ public class Sidebar extends JPanel {
         footer.add(version, constraints);
         add(footer, BorderLayout.SOUTH);
 
+        applyConfiguration(context.getConfigurationManager());
         refreshTheme();
+    }
+
+    public void applyConfiguration(ConfigurationManager configuration) {
+        if (configuration == null) {
+            return;
+        }
+        int width = configuration.getInteger("appearance.sidebarWidth", 232);
+        setPreferredSize(new Dimension(width, 0));
+        menu.removeAll();
+        buttons.clear();
+
+        Map<String, NavItem> available = new LinkedHashMap<String, NavItem>(navItems);
+        for (WorkspaceRegistry.WorkspaceItem item : context.getPluginManager().workspaceItems()) {
+            if (!available.containsKey(item.id())) {
+                available.put(item.id(), new NavItem(item.label(), item.icon(), item.action()));
+            }
+        }
+
+        Set<String> hidden = new LinkedHashSet<String>(configuration.getList("workspace.navHidden"));
+        List<String> order = configuration.getList("workspace.navOrder");
+        List<String> effective = new ArrayList<String>();
+        Set<String> added = new LinkedHashSet<String>();
+        for (String id : order) {
+            if (available.containsKey(id) && !hidden.contains(id) && added.add(id)) {
+                effective.add(id);
+            }
+        }
+        for (String id : available.keySet()) {
+            if (!hidden.contains(id) && added.add(id)) {
+                effective.add(id);
+            }
+        }
+        int row = 0;
+        for (String id : effective) {
+            addNavButton(id, available.get(id), row++);
+        }
+        revalidate();
+        repaint();
     }
 
     @Override
@@ -96,9 +143,15 @@ public class Sidebar extends JPanel {
         repaint();
     }
 
-    private void addNavButton(JPanel menu, String id, String label, String icon, int row) {
-        NavButton button = new NavButton(label, Icons.get(icon, 18));
-        button.addActionListener(e -> frame.navigate(id));
+    private void addNavButton(String id, NavItem item, int row) {
+        NavButton button = new NavButton(item.label, Icons.get(item.icon, 18));
+        button.addActionListener(e -> {
+            if (item.action != null) {
+                item.action.run();
+            } else {
+                frame.navigate(id);
+            }
+        });
         buttons.put(id, button);
         GridBagConstraints constraints = new GridBagConstraints();
         constraints.gridx = 0;
@@ -110,8 +163,24 @@ public class Sidebar extends JPanel {
     }
 
     public void setActive(String id) {
-        for (java.util.Map.Entry<String, NavButton> entry : buttons.entrySet()) {
+        for (Map.Entry<String, NavButton> entry : buttons.entrySet()) {
             entry.getValue().setActive(entry.getKey().equals(id));
+        }
+    }
+
+    private static final class NavItem {
+        private final String label;
+        private final String icon;
+        private final Runnable action;
+
+        NavItem(String label, String icon) {
+            this(label, icon, null);
+        }
+
+        NavItem(String label, String icon, Runnable action) {
+            this.label = label;
+            this.icon = icon;
+            this.action = action;
         }
     }
 }

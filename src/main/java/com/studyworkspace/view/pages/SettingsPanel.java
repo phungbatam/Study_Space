@@ -91,12 +91,13 @@ public class SettingsPanel extends JPanel implements Refreshable {
     private final AppContext context;
     private final MainFrame frame;
     private final JTabbedPane tabs = new JTabbedPane();
+    private final ConfigurationCenterPanel configurationPanel;
 
     private final JRadioButton lightTheme = new JRadioButton("Light");
     private final JRadioButton darkTheme = new JRadioButton("Dark");
     private final JComboBox<String> accentCombo = new JComboBox<String>(ThemeManager.accentNames());
     private final JComboBox<String> densityCombo = new JComboBox<String>(ThemeManager.densities());
-    private final JSpinner fontScale = new JSpinner(new SpinnerNumberModel(100, 90, 120, 5));
+    private final JSpinner fontScale = new JSpinner(new SpinnerNumberModel(100, 80, 160, 5));
 
     private final JTextField userNameField = new JTextField(24);
     private final JComboBox<String> languageCombo = new JComboBox<String>(new String[] { "Vietnamese", "English" });
@@ -173,6 +174,7 @@ public class SettingsPanel extends JPanel implements Refreshable {
     public SettingsPanel(AppContext context, MainFrame frame) {
         this.context = context;
         this.frame = frame;
+        this.configurationPanel = new ConfigurationCenterPanel(context, frame);
         setLayout(new BorderLayout());
         setBackground(ThemeManager.surface());
         setBorder(new EmptyBorder(24, 28, 28, 28));
@@ -191,6 +193,7 @@ public class SettingsPanel extends JPanel implements Refreshable {
         tabs.addTab("Storage", buildStorageTab());
         tabs.addTab("Backup & Restore", buildBackupTab());
         tabs.addTab("Security", buildSecurityTab());
+        tabs.addTab("Configuration", configurationPanel);
         tabs.addTab("About", buildAboutTab());
         tabs.addChangeListener(e -> {
             if (tabs.getSelectedIndex() == 1) {
@@ -229,6 +232,7 @@ public class SettingsPanel extends JPanel implements Refreshable {
             loadBackupSettings();
             loadSecuritySettings();
             loadUpdateSettings();
+            configurationPanel.refresh();
         } finally {
             refreshing = false;
         }
@@ -277,7 +281,7 @@ public class SettingsPanel extends JPanel implements Refreshable {
         addFormRow(interfaceBody, row++, "Accent color", accentCombo);
         addFormRow(interfaceBody, row++, "Density", densityCombo);
         addFormRow(interfaceBody, row++, "Text size", fontScale);
-        addFullWidthRow(interfaceBody, row++, Ui.subtitle("Text size is a percentage from 90% to 120%."));
+        addFullWidthRow(interfaceBody, row++, Ui.subtitle("Text size is a percentage from 80% to 160%."));
 
         accentCombo.addItemListener(e -> {
             if (e.getStateChange() == ItemEvent.SELECTED) {
@@ -755,11 +759,7 @@ public class SettingsPanel extends JPanel implements Refreshable {
             return;
         }
         try {
-            context.getSettingsService().set("appearance.theme", theme);
-            ThemeManager.apply(theme);
-            SwingUtilities.updateComponentTreeUI(frame);
-            frame.revalidate();
-            frame.repaint();
+            context.getConfigurationManager().set("appearance.theme", theme);
         } catch (Exception e) {
             Dialogs.error(this, message(e, "Unable to apply theme."));
         }
@@ -770,15 +770,11 @@ public class SettingsPanel extends JPanel implements Refreshable {
             return;
         }
         try {
-            context.getSettingsService().set("appearance.accent", String.valueOf(accentCombo.getSelectedItem()));
-            context.getSettingsService().set("appearance.density", String.valueOf(densityCombo.getSelectedItem()));
-            context.getSettingsService().set("appearance.fontScale",
-                    String.valueOf(((Number) fontScale.getValue()).intValue()));
-            ThemeManager.apply(context.getSettingsService().get("appearance.theme", AppConfig.getTheme()));
-            SwingUtilities.updateComponentTreeUI(frame);
-            Localization.applyWindow(frame);
-            frame.revalidate();
-            frame.repaint();
+            java.util.Map<String, Object> updates = new java.util.LinkedHashMap<String, Object>();
+            updates.put("appearance.accent", String.valueOf(accentCombo.getSelectedItem()));
+            updates.put("appearance.density", String.valueOf(densityCombo.getSelectedItem()));
+            updates.put("appearance.fontScale", Integer.valueOf(((Number) fontScale.getValue()).intValue()));
+            context.getConfigurationManager().setMany(updates);
         } catch (Exception e) {
             Dialogs.error(this, message(e, "Unable to apply appearance settings."));
         }
@@ -794,8 +790,9 @@ public class SettingsPanel extends JPanel implements Refreshable {
             context.getSettingsService().set("general.language", String.valueOf(languageCombo.getSelectedItem()));
             context.getSettingsService().set("general.dateFormat", String.valueOf(dateFormatCombo.getSelectedItem()));
             StartupOption startup = (StartupOption) startupCombo.getSelectedItem();
-            context.getSettingsService().set("general.startupPage",
-                    startup == null ? AppConfig.PAGE_HOME : startup.value);
+            String startupPage = startup == null ? AppConfig.PAGE_HOME : startup.value;
+            context.getSettingsService().set("general.startupPage", startupPage);
+            context.getConfigurationManager().set("workspace.defaultPage", startupPage);
             context.getSettingsService().set("focus.minutes", String.valueOf(spinnerValue(focusMinutes)));
             context.getSettingsService().set("focus.shortBreakMinutes",
                     String.valueOf(spinnerValue(shortBreakMinutes)));
@@ -816,19 +813,31 @@ public class SettingsPanel extends JPanel implements Refreshable {
     }
 
     private void loadAppearanceSettings() {
-        String theme = context.getSettingsService().get("appearance.theme", AppConfig.getTheme());
-        boolean dark = "dark".equalsIgnoreCase(theme);
+        String theme = context.getConfigurationManager().getString("appearance.theme", AppConfig.getTheme());
+        boolean dark = "dark".equalsIgnoreCase(theme)
+                || ("system".equalsIgnoreCase(theme) && ThemeManager.isDark());
         darkTheme.setSelected(dark);
         lightTheme.setSelected(!dark);
         lightTheme.setIcon(Icons.get("sun", 18, !dark ? ThemeManager.accent() : ThemeManager.muted()));
         darkTheme.setIcon(Icons.get("moon", 18, dark ? ThemeManager.accent() : ThemeManager.muted()));
-        selectComboItem(accentCombo, context.getSettingsService().get("appearance.accent", ThemeManager.accentName()));
-        selectComboItem(densityCombo, context.getSettingsService().get("appearance.density", ThemeManager.densityName()));
-        int scale = AppConfig.getFontScale();
+        selectComboItem(accentCombo,
+                context.getConfigurationManager().getString("appearance.accent", ThemeManager.accentName()));
+        selectComboItem(densityCombo,
+                context.getConfigurationManager().getString("appearance.density", ThemeManager.densityName()));
+        int scale = context.getConfigurationManager().getInteger("appearance.fontScale", AppConfig.getFontScale());
         if (!fontScale.getValue().equals(Integer.valueOf(scale))) {
             fontScale.setValue(Integer.valueOf(scale));
         }
         appearanceInitialized = true;
+    }
+
+    public void showConfigurationTab() {
+        for (int i = 0; i < tabs.getTabCount(); i++) {
+            if ("Configuration".equals(tabs.getTitleAt(i))) {
+                tabs.setSelectedIndex(i);
+                return;
+            }
+        }
     }
 
     private void loadGeneralSettings() {
@@ -836,7 +845,8 @@ public class SettingsPanel extends JPanel implements Refreshable {
         selectComboItem(languageCombo, context.getSettingsService().get("general.language", AppConfig.getLanguage()));
         selectComboItem(dateFormatCombo,
                 context.getSettingsService().get("general.dateFormat", AppConfig.getDateFormat()));
-        String startup = context.getSettingsService().get("general.startupPage", AppConfig.getStartupPage());
+        String startup = context.getConfigurationManager().getString("workspace.defaultPage",
+                context.getSettingsService().get("general.startupPage", AppConfig.getStartupPage()));
         for (int i = 0; i < startupCombo.getItemCount(); i++) {
             StartupOption option = startupCombo.getItemAt(i);
             if (option.value.equals(startup)) {

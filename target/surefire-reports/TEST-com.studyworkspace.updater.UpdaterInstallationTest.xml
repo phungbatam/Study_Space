@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://maven.apache.org/surefire/maven-surefire-plugin/xsd/surefire-test-report-3.0.xsd" version="3.0" name="com.studyworkspace.updater.UpdaterInstallationTest" time="0.364" tests="3" errors="0" skipped="0" failures="0">
+<testsuite xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://maven.apache.org/surefire/maven-surefire-plugin/xsd/surefire-test-report-3.0.xsd" version="3.0" name="com.studyworkspace.updater.UpdaterInstallationTest" time="0.342" tests="3" errors="0" skipped="0" failures="0">
   <properties>
     <property name="java.specification.version" value="26"/>
     <property name="studyspace.build.number" value="0"/>
@@ -17,11 +17,11 @@
     <property name="sun.java.launcher" value="SUN_STANDARD"/>
     <property name="user.country" value="US"/>
     <property name="sun.boot.library.path" value="F:\JDK\jdk-26.0.1\bin"/>
-    <property name="sun.java.command" value="C:\Users\GS.TAM\AppData\Local\Temp\surefire2065981942264168896\surefirebooter-20261202115928609_3.jar C:\Users\GS.TAM\AppData\Local\Temp\surefire2065981942264168896 2026-12-02T11-59-28_349-jvmRun1 surefire-20261202115928609_1tmp surefire_0-20261202115928609_2tmp"/>
+    <property name="sun.java.command" value="C:\Users\GS.TAM\AppData\Local\Temp\surefire18385113850385077016\surefirebooter-20261202130232853_3.jar C:\Users\GS.TAM\AppData\Local\Temp\surefire18385113850385077016 2026-12-02T13-02-32_665-jvmRun1 surefire-20261202130232853_1tmp surefire_0-20261202130232853_2tmp"/>
     <property name="jdk.debug" value="release"/>
     <property name="surefire.test.class.path" value="D:\Tamination\target\test-classes;D:\Tamination\target\classes;C:\Users\GS.TAM\.m2\repository\com\formdev\flatlaf\3.4.1\flatlaf-3.4.1.jar;C:\Users\GS.TAM\.m2\repository\com\formdev\flatlaf-extras\3.4.1\flatlaf-extras-3.4.1.jar;C:\Users\GS.TAM\.m2\repository\com\github\weisj\jsvg\1.4.0\jsvg-1.4.0.jar;C:\Users\GS.TAM\.m2\repository\org\xerial\sqlite-jdbc\3.45.3.0\sqlite-jdbc-3.45.3.0.jar;C:\Users\GS.TAM\.m2\repository\org\slf4j\slf4j-api\1.7.36\slf4j-api-1.7.36.jar;C:\Users\GS.TAM\.m2\repository\net\i2p\crypto\eddsa\0.3.0\eddsa-0.3.0.jar;C:\Users\GS.TAM\.m2\repository\org\junit\jupiter\junit-jupiter\5.10.2\junit-jupiter-5.10.2.jar;C:\Users\GS.TAM\.m2\repository\org\junit\jupiter\junit-jupiter-api\5.10.2\junit-jupiter-api-5.10.2.jar;C:\Users\GS.TAM\.m2\repository\org\opentest4j\opentest4j\1.3.0\opentest4j-1.3.0.jar;C:\Users\GS.TAM\.m2\repository\org\junit\platform\junit-platform-commons\1.10.2\junit-platform-commons-1.10.2.jar;C:\Users\GS.TAM\.m2\repository\org\apiguardian\apiguardian-api\1.1.2\apiguardian-api-1.1.2.jar;C:\Users\GS.TAM\.m2\repository\org\junit\jupiter\junit-jupiter-params\5.10.2\junit-jupiter-params-5.10.2.jar;C:\Users\GS.TAM\.m2\repository\org\junit\jupiter\junit-jupiter-engine\5.10.2\junit-jupiter-engine-5.10.2.jar;C:\Users\GS.TAM\.m2\repository\org\junit\platform\junit-platform-engine\1.10.2\junit-platform-engine-1.10.2.jar;"/>
     <property name="sun.cpu.endian" value="little"/>
-    <property name="user.home" value="C:\Users\GS.TAM\AppData\Local\Temp\studyspace-test2773715712096484656"/>
+    <property name="user.home" value="C:\Users\GS.TAM\AppData\Local\Temp\studyspace-test13555347810214571116"/>
     <property name="user.language" value="en"/>
     <property name="java.specification.vendor" value="Oracle Corporation"/>
     <property name="java.version.date" value="2026-04-21"/>
@@ -33,7 +33,7 @@
     <property name="studyspace.install.type" value="windows-installer"/>
     <property name="java.vm.specification.vendor" value="Oracle Corporation"/>
     <property name="java.specification.name" value="Java Platform API Specification"/>
-    <property name="surefire.real.class.path" value="C:\Users\GS.TAM\AppData\Local\Temp\surefire2065981942264168896\surefirebooter-20261202115928609_3.jar"/>
+    <property name="surefire.real.class.path" value="C:\Users\GS.TAM\AppData\Local\Temp\surefire18385113850385077016\surefirebooter-20261202130232853_3.jar"/>
     <property name="user.script" value=""/>
     <property name="studyspace.build.channel" value="stable"/>
     <property name="sun.management.compiler" value="HotSpot 64-Bit Tiered Compilers"/>
@@ -46,7 +46,7 @@
     <property name="file.encoding" value="UTF-8"/>
     <property name="studyspace.git.commit" value="unknown"/>
     <property name="java.vm.name" value="Java HotSpot(TM) 64-Bit Server VM"/>
-    <property name="studyspace.db" value="C:\Users\GS.TAM\AppData\Local\Temp\studyspace-test2773715712096484656\test.db"/>
+    <property name="studyspace.db" value="C:\Users\GS.TAM\AppData\Local\Temp\studyspace-test13555347810214571116\test.db"/>
     <property name="localRepository" value="C:\Users\GS.TAM\.m2\repository"/>
     <property name="java.vendor.url.bug" value="https://bugreport.java.com/bugreport/"/>
     <property name="java.io.tmpdir" value="C:\Users\GS.TAM\AppData\Local\Temp\"/>
@@ -65,7 +65,7 @@
     <property name="sun.io.unicode.encoding" value="UnicodeLittle"/>
     <property name="java.class.version" value="70.0"/>
   </properties>
-  <testcase name="failedInstallationRollsBackReplacedFiles(Path)" classname="com.studyworkspace.updater.UpdaterInstallationTest" time="0.131"/>
-  <testcase name="installsFilesPreservesUntouchedDataAndReportsSuccess(Path)" classname="com.studyworkspace.updater.UpdaterInstallationTest" time="0.151"/>
-  <testcase name="checksumMismatchLeavesInstallationUntouched(Path)" classname="com.studyworkspace.updater.UpdaterInstallationTest" time="0.074"/>
+  <testcase name="failedInstallationRollsBackReplacedFiles(Path)" classname="com.studyworkspace.updater.UpdaterInstallationTest" time="0.146"/>
+  <testcase name="installsFilesPreservesUntouchedDataAndReportsSuccess(Path)" classname="com.studyworkspace.updater.UpdaterInstallationTest" time="0.119"/>
+  <testcase name="checksumMismatchLeavesInstallationUntouched(Path)" classname="com.studyworkspace.updater.UpdaterInstallationTest" time="0.072"/>
 </testsuite>

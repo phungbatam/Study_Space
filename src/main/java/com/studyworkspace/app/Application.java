@@ -1,8 +1,10 @@
 package com.studyworkspace.app;
 
 import javax.swing.SwingUtilities;
+import javax.swing.SwingWorker;
 
 import com.studyworkspace.config.AppConfig;
+import com.studyworkspace.config.plugin.PluginInfo;
 import com.studyworkspace.i18n.Localization;
 import com.studyworkspace.service.SecurityService;
 import com.studyworkspace.service.update.UpdateInstaller;
@@ -17,11 +19,12 @@ public final class Application {
 
     public static void launch() {
         AppConfig.load();
+        ThemeManager.detectSystemTheme();
         final UpdateInstaller.Status updateStatus = UpdateInstaller.consumeStatus();
         Localization.install();
-        ThemeManager.apply(AppConfig.getTheme());
         SwingUtilities.invokeLater(() -> {
             AppContext context = new AppContext();
+            ThemeManager.apply(context.getConfigurationManager());
             SecurityService security = context.getSecurityService();
             if (security.isEnabled() && !SecurityDialog.unlock(null, security)) {
                 System.exit(0);
@@ -29,6 +32,26 @@ public final class Application {
             }
             MainFrame frame = new MainFrame(context);
             frame.setVisible(true);
+            SwingWorker<Void, Void> pluginWorker = new SwingWorker<Void, Void>() {
+                @Override protected Void doInBackground() {
+                    context.getPluginManager().loadAll();
+                    return null;
+                }
+
+                @Override protected void done() {
+                    frame.refreshPlugins();
+                    int failed = 0;
+                    for (PluginInfo plugin : context.getPluginManager().plugins()) {
+                        if (!plugin.active()) {
+                            failed++;
+                        }
+                    }
+                    if (failed > 0) {
+                        frame.showNotification(failed + " plugin(s) failed to load", true);
+                    }
+                }
+            };
+            pluginWorker.execute();
             UpdateInstaller.cleanupOldBackups();
             if (updateStatus != null) {
                 if (updateStatus.success()) {

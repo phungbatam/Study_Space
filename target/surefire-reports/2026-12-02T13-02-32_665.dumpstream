@@ -1,4 +1,4 @@
-# Created at 2026-12-02T11:59:28.684
+# Created at 2026-12-02T13:02:32.917
 Boot Manifest-JAR contains absolute paths in classpath 'D:\Tamination\target\test-classes'
 Hint: <argLine>-Djdk.net.URLClassPath.disableClassPathURLCheck=true</argLine>
 'other' has different root

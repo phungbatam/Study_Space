@@ -232,11 +232,7 @@ public final class QuickFindDialog {
             addCommand(needle, "Toggle dark mode", "Switch between light and dark themes", "theme appearance dark light",
                     () -> {
                         String next = ThemeManager.isDark() ? "light" : "dark";
-                        context.getSettingsService().set("appearance.theme", next);
-                        ThemeManager.apply(next);
-                        SwingUtilities.updateComponentTreeUI(frame);
-                        frame.revalidate();
-                        frame.repaint();
+                        context.getConfigurationManager().set("appearance.theme", next);
                     });
             addCommand(needle, "Export workspace JSON", "Save a portable snapshot", "export json backup data",
                     () -> {

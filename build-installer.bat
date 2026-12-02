@@ -64,12 +64,20 @@ echo Creating app image...
 "%JPACKAGE%" --type app-image --name StudySpace --app-version %APP_VERSION% --vendor "StudySpace" --input "%STAGE%" --main-jar study-manager.jar --main-class com.studyworkspace.app.Main --icon "%PROJECT_DIR%\src\main\resources\icons\app.ico" --dest "%IMAGE_ROOT%" --java-options "-Dfile.encoding=UTF-8" --java-options "-Dsun.stdout.encoding=UTF-8" --java-options "-Dsun.stderr.encoding=UTF-8"
 if errorlevel 1 exit /b 1
 
+echo Signing application executable...
+powershell -NoProfile -ExecutionPolicy Bypass -File "%PROJECT_DIR%\scripts\sign-windows.ps1" -Files "%IMAGE_ROOT%\StudySpace\StudySpace.exe"
+if errorlevel 1 exit /b 1
+
 echo Compiling installer...
 "%ISCC%" /Qp /DMyAppVersion=%APP_VERSION% "%PROJECT_DIR%\installer\StudySpace.iss"
 if errorlevel 1 exit /b 1
 
 if not exist "%PROJECT_DIR%\dist" mkdir "%PROJECT_DIR%\dist"
 move /y "%PROJECT_DIR%\dist\StudySpace_V%APP_VERSION%_Setup.exe" "%PROJECT_DIR%\dist\StudySpace-Setup.exe" >nul
+if errorlevel 1 exit /b 1
+
+echo Signing installer...
+powershell -NoProfile -ExecutionPolicy Bypass -File "%PROJECT_DIR%\scripts\sign-windows.ps1" -Files "%PROJECT_DIR%\dist\StudySpace-Setup.exe"
 if errorlevel 1 exit /b 1
 
 echo Creating update package and manifest...

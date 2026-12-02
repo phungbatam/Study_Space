@@ -3,12 +3,9 @@ package com.studyworkspace.view;
 import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.Dimension;
-
 import java.awt.GridBagLayout;
-import java.awt.KeyboardFocusManager;
 import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
-import java.awt.event.KeyEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.io.IOException;
@@ -19,11 +16,20 @@ import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JLayeredPane;
 import javax.swing.JPanel;
+import javax.swing.SwingUtilities;
+import javax.swing.SwingWorker;
 import javax.swing.Timer;
 
 import com.studyworkspace.app.AppContext;
 import com.studyworkspace.app.ThemeManager;
+import com.studyworkspace.command.Command;
+import com.studyworkspace.command.CommandRegistry;
+import com.studyworkspace.command.KeybindingDispatcher;
+import com.studyworkspace.command.KeybindingManager;
 import com.studyworkspace.config.AppConfig;
+import com.studyworkspace.config.ConfigurationManager;
+import com.studyworkspace.config.plugin.WorkspaceRegistry;
+import com.studyworkspace.controller.ActionController;
 import com.studyworkspace.controller.NavigationController;
 import com.studyworkspace.i18n.Localization;
 import com.studyworkspace.model.Reminder;
@@ -33,6 +39,8 @@ import com.studyworkspace.view.components.Icons;
 import com.studyworkspace.view.components.Refreshable;
 import com.studyworkspace.view.components.RoundPanel;
 import com.studyworkspace.view.components.Sidebar;
+import com.studyworkspace.view.dialogs.CommandPaletteDialog;
+import com.studyworkspace.view.dialogs.Dialogs;
 import com.studyworkspace.view.pages.CalendarPanel;
 import com.studyworkspace.view.pages.FocusPanel;
 import com.studyworkspace.view.pages.HomePanel;
@@ -44,12 +52,12 @@ import com.studyworkspace.view.pages.SettingsPanel;
 import com.studyworkspace.view.pages.StudyManagerPanel;
 
 public class MainFrame extends JFrame {
-    private static final String[] SHORTCUT_PAGES = {
-            AppConfig.PAGE_HOME, AppConfig.PAGE_CALENDAR, AppConfig.PAGE_STUDY,
-            AppConfig.PAGE_FOCUS, AppConfig.PAGE_INSIGHTS, AppConfig.PAGE_MUSIC, AppConfig.PAGE_SETTINGS
-    };
-
     private final AppContext context;
+    private final ConfigurationManager configuration;
+    private final CommandRegistry commands;
+    private final KeybindingManager keybindings;
+    private final ActionController actions;
+    private final KeybindingDispatcher keyDispatcher;
     private final NavigationController navigation;
     private final Sidebar sidebar;
     private final JPanel content = new JPanel();
@@ -57,12 +65,20 @@ public class MainFrame extends JFrame {
     private final RoundPanel toastIcon = new RoundPanel(new GridBagLayout());
     private final JLabel toastGlyph = new JLabel();
     private final JLabel toastLabel = new JLabel();
+    private String appliedAppearance = "";
+    private String appliedWorkspace = "";
+    private String appliedBehavior = "";
+    private String lastPage = AppConfig.PAGE_HOME;
 
     public MainFrame(AppContext context) {
         super(AppConfig.APP_NAME + " " + VersionInfo.display() + " — Personal Study Workspace");
         setIconImages(Icons.windowImages());
         this.context = context;
-        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        this.configuration = context.getConfigurationManager();
+        this.commands = context.getCommandRegistry();
+        this.keybindings = context.getKeybindingManager();
+        this.actions = new ActionController(context, this);
+        setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
         setSize(1440, 900);
         setMinimumSize(new java.awt.Dimension(1080, 680));
         setLocationRelativeTo(null);
@@ -110,15 +126,7 @@ public class MainFrame extends JFrame {
         });
         addWindowListener(new WindowAdapter() {
             @Override public void windowClosing(WindowEvent e) {
-                context.getMusicService().dispose();
-                AppConfig.set("window.maximized", String.valueOf(getExtendedState() == JFrame.MAXIMIZED_BOTH));
-                if (context.getSettingsService().autoBackupOnExit()) {
-                    try {
-                        context.getSettingsService().backup();
-                    } catch (IOException ex) {
-                        System.err.println("Auto backup failed: " + ex.getMessage());
-                    }
-                }
+                requestExit();
             }
         });
 
@@ -126,8 +134,16 @@ public class MainFrame extends JFrame {
         reminderTimer.setInitialDelay(15000);
         reminderTimer.start();
 
-        installShortcuts();
-        navigate(AppConfig.getStartupPage());
+        registerCommands();
+        keyDispatcher = new KeybindingDispatcher(this, keybindings, commands);
+        keyDispatcher.install();
+        configuration.addListener(snapshot -> SwingUtilities.invokeLater(this::applyConfiguration));
+        applyConfiguration();
+        String startup = configuration.getBoolean("workspace.restoreLastPage", false)
+                ? AppConfig.get("window.lastPage", configuration.getString("workspace.defaultPage",
+                        AppConfig.PAGE_HOME))
+                : configuration.getString("workspace.defaultPage", AppConfig.PAGE_HOME);
+        navigate(startup);
         if ("true".equals(AppConfig.get("window.maximized", "false"))) {
             setExtendedState(JFrame.MAXIMIZED_BOTH);
         }
@@ -136,7 +152,8 @@ public class MainFrame extends JFrame {
 
     public void navigate(String page) {
         navigation.show(page);
-        sidebar.setActive(navigation.current());
+        lastPage = navigation.current();
+        sidebar.setActive(lastPage);
         refreshCurrent();
     }
 
@@ -171,32 +188,233 @@ public class MainFrame extends JFrame {
         }
     }
 
-    private void installShortcuts() {
-        KeyboardFocusManager.getCurrentKeyboardFocusManager().addKeyEventDispatcher(e -> {
-            if (e.getID() != KeyEvent.KEY_PRESSED || !e.isControlDown() || e.isAltDown() || e.isMetaDown()) {
-                return false;
+    private void registerCommands() {
+        commands.register(new Command("palette.open", "Command Palette", "General",
+                "Search and run any StudySpace command", "commands actions run", "Ctrl+Shift+P",
+                () -> CommandPaletteDialog.open(this, this)));
+        commands.register(new Command("quickfind.open", "Quick Find", "General",
+                "Search subjects, tasks, schedules, goals and documents", "search jump find", "Ctrl+K",
+                () -> QuickFindDialog.open(this, this)));
+        commands.register(new Command("app.lock", "Lock StudySpace", "Security",
+                "Lock the window with your PIN", "pin lock security", "Ctrl+L", this::lock));
+        commands.register(new Command("sidebar.toggle", "Toggle Sidebar", "Workspace",
+                "Show or hide the navigation sidebar", "nav panel workspace", "Ctrl+B", this::toggleSidebar));
+        commands.register(new Command("theme.toggle", "Toggle Theme", "Appearance",
+                "Switch between light and dark appearance", "dark light appearance", "Ctrl+Shift+D",
+                this::toggleTheme));
+        commands.register(new Command("config.reload", "Reload Configuration", "Configuration",
+                "Reload settings from disk", "settings refresh files", "Ctrl+Alt+R",
+                this::reloadConfigurationAsync));
+        commands.register(new Command("profile.next", "Next Profile", "Configuration",
+                "Switch to the next configuration profile", "profiles workspace", "Ctrl+Alt+P",
+                this::nextProfile));
+        commands.register(new Command("config.open", "Open Configuration Center", "Configuration",
+                "Manage settings, profiles, keybindings and files", "settings preferences advanced", "",
+                this::showConfiguration));
+        commands.register(new Command("nav.home", "Go to Home", "Navigation", "Open the Home page",
+                "dashboard", "Ctrl+1", () -> navigate(AppConfig.PAGE_HOME)));
+        commands.register(new Command("nav.calendar", "Go to Calendar", "Navigation",
+                "Open the Calendar page", "schedule classes", "Ctrl+2", () -> navigate(AppConfig.PAGE_CALENDAR)));
+        commands.register(new Command("nav.study", "Go to Study Manager", "Navigation",
+                "Open the Study Manager page", "subjects tasks goals library", "Ctrl+3",
+                () -> navigate(AppConfig.PAGE_STUDY)));
+        commands.register(new Command("nav.focus", "Go to Focus", "Navigation", "Open the Focus page",
+                "timer pomodoro", "Ctrl+4", () -> navigate(AppConfig.PAGE_FOCUS)));
+        commands.register(new Command("nav.insights", "Go to Insights", "Navigation",
+                "Open the Insights page", "statistics charts", "Ctrl+5", () -> navigate(AppConfig.PAGE_INSIGHTS)));
+        commands.register(new Command("nav.music", "Go to Music", "Navigation", "Open the Music page",
+                "audio ambient focus sounds", "Ctrl+6", () -> navigate(AppConfig.PAGE_MUSIC)));
+        commands.register(new Command("nav.settings", "Go to Settings", "Navigation",
+                "Open the Settings page", "preferences appearance backup", "Ctrl+7",
+                () -> navigate(AppConfig.PAGE_SETTINGS)));
+        commands.register(new Command("nav.calendar.week", "Calendar Week", "Navigation",
+                "Jump to the calendar week view", "schedule week", "Ctrl+Shift+C",
+                () -> navigate(AppConfig.PAGE_CALENDAR)));
+        commands.register(new Command("nav.study.tasks", "Open Tasks", "Navigation",
+                "Jump to the Study Manager task list", "todo tasks", "Ctrl+Shift+T",
+                () -> showStudyTab("tasks")));
+        commands.register(new Command("action.task.new", "New Task", "Tasks", "Create a task",
+                "add todo", "", () -> actions.addTask(this)));
+        commands.register(new Command("action.subject.new", "New Subject", "Study", "Create a subject",
+                "add course", "", () -> actions.addSubject(this)));
+        commands.register(new Command("action.goal.new", "New Goal", "Study", "Create a goal",
+                "add target", "", () -> actions.addGoal(this)));
+        commands.register(new Command("action.schedule.new", "New Schedule", "Calendar",
+                "Create a schedule entry", "add class", "",
+                () -> actions.addSchedule(this, java.time.LocalDate.now())));
+        commands.register(new Command("action.focus.start", "Start Focus", "Focus",
+                "Start a Pomodoro session", "timer pomodoro", "", () -> startFocus(null, null)));
+        commands.register(new Command("action.focus.mode", "Toggle Focus Mode", "Home",
+                "Simplify the Home dashboard", "minimal dashboard", "", () -> {
+                    JComponent home = view(AppConfig.PAGE_HOME);
+                    if (home instanceof HomePanel) {
+                        ((HomePanel) home).toggleFocusMode();
+                    }
+                }));
+        commands.register(new Command("action.export.workspace", "Export Workspace JSON", "Data",
+                "Save a portable workspace snapshot", "backup export json", "", () -> {
+                    try {
+                        java.nio.file.Path path = context.getExportService().exportWorkspaceJson();
+                        showNotification("Workspace exported: " + path.getFileName(), false);
+                    } catch (Exception e) {
+                        showNotification(e.getMessage() == null ? "Unable to export the workspace." : e.getMessage(),
+                                true);
+                    }
+                }));
+        commands.register(new Command("action.sound.start", "Start Focus Sound", "Music",
+                "Play a generated ambient sound", "ambient rain ocean", "", this::playFocusSound));
+        commands.register(new Command("action.audio.stop", "Stop Audio", "Music",
+                "Stop music and focus sounds", "stop silence", "", () -> context.getMusicService().stop()));
+    }
+
+    public boolean runCommand(String commandId) {
+        boolean executed = commands.execute(commandId);
+        if (!executed) {
+            showNotification("Command is not available", true);
+        }
+        return executed;
+    }
+
+    private void toggleSidebar() {
+        configuration.set("workspace.sidebarVisible",
+                !configuration.getBoolean("workspace.sidebarVisible", true));
+    }
+
+    private void toggleTheme() {
+        String next = ThemeManager.isDark() ? "light" : "dark";
+        configuration.set("appearance.theme", next);
+    }
+
+    private void nextProfile() {
+        try {
+            List<String> profiles = configuration.listProfiles();
+            if (profiles.isEmpty()) {
+                return;
             }
-            if (KeyboardFocusManager.getCurrentKeyboardFocusManager().getActiveWindow() != this) {
-                return false;
+            int index = profiles.indexOf(configuration.activeProfile());
+            String next = profiles.get((index + 1) % profiles.size());
+            configuration.switchProfile(next);
+            showNotification("Profile: " + next, false);
+        } catch (RuntimeException e) {
+            showNotification(e.getMessage() == null ? "Unable to switch profile" : e.getMessage(), true);
+        }
+    }
+
+    private void reloadConfigurationAsync() {
+        SwingWorker<Void, Void> worker = new SwingWorker<Void, Void>() {
+            @Override protected Void doInBackground() {
+                configuration.reload();
+                return null;
             }
-            int key = e.getKeyCode();
-            if (key == KeyEvent.VK_K) {
-                QuickFindDialog.open(this, this);
-                e.consume();
-                return true;
+
+            @Override protected void done() {
+                try {
+                    get();
+                    showNotification("Configuration reloaded", false);
+                } catch (Exception e) {
+                    showNotification("Unable to reload configuration", true);
+                }
             }
-            if (key == KeyEvent.VK_L) {
-                lock();
-                e.consume();
-                return true;
+        };
+        worker.execute();
+    }
+
+    private void showConfiguration() {
+        navigate(AppConfig.PAGE_SETTINGS);
+        JComponent view = navigation.view(AppConfig.PAGE_SETTINGS);
+        if (view instanceof SettingsPanel) {
+            ((SettingsPanel) view).showConfigurationTab();
+        }
+    }
+
+    public void applyConfiguration() {
+        if (!SwingUtilities.isEventDispatchThread()) {
+            SwingUtilities.invokeLater(this::applyConfiguration);
+            return;
+        }
+        String appearance = configuration.getString("appearance.theme", "light") + "|"
+                + configuration.getString("appearance.accent", "Indigo") + "|"
+                + configuration.getString("appearance.accentColor", "") + "|"
+                + configuration.getString("appearance.density", "Comfortable") + "|"
+                + configuration.getInteger("appearance.fontScale", 100) + "|"
+                + configuration.getString("appearance.fontFamily", "");
+        if (!appearance.equals(appliedAppearance) || appliedAppearance.isEmpty()) {
+            ThemeManager.apply(configuration.getString("appearance.theme", "light"),
+                    configuration.getString("appearance.accent", "Indigo"),
+                    configuration.getString("appearance.accentColor", ""),
+                    configuration.getString("appearance.density", "Comfortable"),
+                    configuration.getInteger("appearance.fontScale", 100),
+                    configuration.getString("appearance.fontFamily", ""));
+            appliedAppearance = appearance;
+            getContentPane().setBackground(ThemeManager.surface());
+            SwingUtilities.updateComponentTreeUI(this);
+            revalidate();
+            repaint();
+        }
+        String workspace = configuration.getBoolean("workspace.sidebarVisible", true) + "|"
+                + configuration.getInteger("appearance.sidebarWidth", 232) + "|"
+                + configuration.get("workspace.navOrder") + "|"
+                + configuration.get("workspace.navHidden");
+        if (!workspace.equals(appliedWorkspace) || appliedWorkspace.isEmpty()) {
+            sidebar.applyConfiguration(configuration);
+            sidebar.setVisible(configuration.getBoolean("workspace.sidebarVisible", true));
+            appliedWorkspace = workspace;
+            revalidate();
+        }
+        String behavior = configuration.getBoolean("behavior.hotReload", true) + "|"
+                + configuration.getBoolean("behavior.autoSave", true);
+        if (!behavior.equals(appliedBehavior)) {
+            appliedBehavior = behavior;
+            if (configuration.getBoolean("behavior.hotReload", true)) {
+                configuration.startWatching();
+            } else {
+                configuration.stopWatching();
             }
-            if (key >= KeyEvent.VK_1 && key <= KeyEvent.VK_7) {
-                navigate(SHORTCUT_PAGES[key - KeyEvent.VK_1]);
-                e.consume();
-                return true;
+        }
+    }
+
+    private void requestExit() {
+        if (configuration.getBoolean("behavior.confirmBeforeExit", false)
+                && !Dialogs.confirm(this, "Exit StudySpace", "Close StudySpace now?")) {
+            return;
+        }
+        context.getMusicService().dispose();
+        AppConfig.set("window.maximized", String.valueOf(getExtendedState() == JFrame.MAXIMIZED_BOTH));
+        AppConfig.set("window.lastPage", lastPage);
+        if (context.getSettingsService().autoBackupOnExit()) {
+            try {
+                context.getSettingsService().backup();
+            } catch (IOException ex) {
+                System.err.println("Auto backup failed: " + ex.getMessage());
             }
-            return false;
-        });
+        }
+        try {
+            configuration.flush();
+        } catch (RuntimeException ex) {
+            System.err.println("Cannot flush configuration: " + ex.getMessage());
+        }
+        context.close();
+        keyDispatcher.uninstall();
+        dispose();
+        System.exit(0);
+    }
+
+    public void refreshPlugins() {
+        if (!SwingUtilities.isEventDispatchThread()) {
+            SwingUtilities.invokeLater(this::refreshPlugins);
+            return;
+        }
+        for (WorkspaceRegistry.WorkspaceItem item : context.getPluginManager().workspaceItems()) {
+            if (item.hasView() && !navigation.contains(item.id())) {
+                JComponent view = item.view();
+                if (view != null) {
+                    navigation.register(item.id(), item.label(), view);
+                }
+            }
+        }
+        appliedAppearance = "";
+        sidebar.applyConfiguration(configuration);
+        applyConfiguration();
     }
 
     public String currentPage() { return navigation.current(); }

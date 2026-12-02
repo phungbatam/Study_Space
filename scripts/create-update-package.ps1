@@ -82,5 +82,18 @@ $manifest = [ordered]@{
 }
 $json = $manifest | ConvertTo-Json -Depth 6
 [System.IO.File]::WriteAllText((Join-Path $OutDir 'latest.json'), $json, (New-Object System.Text.UTF8Encoding($false)))
+
+$checksumLines = @()
+foreach ($name in @('StudySpace-Setup.exe', 'StudySpace-Update.zip', 'latest.json')) {
+    $path = Join-Path $OutDir $name
+    if (Test-Path -LiteralPath $path) {
+        $sum = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()
+        $checksumLines += "$sum  $name"
+    }
+}
+if ($checksumLines.Count -gt 0) {
+    [System.IO.File]::WriteAllLines((Join-Path $OutDir 'SHA256SUMS.txt'), $checksumLines,
+        (New-Object System.Text.UTF8Encoding($false)))
+}
 Write-Output "UPDATE_ZIP=$zip"
 Write-Output "UPDATE_SHA256=$hash"

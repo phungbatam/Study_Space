@@ -61,6 +61,14 @@ public final class AppConfig {
         return Paths.get(System.getProperty("user.home"), ".studyspace");
     }
 
+    public static Path getConfigDir() {
+        String override = System.getProperty("studyspace.config");
+        if (override != null && !override.trim().isEmpty()) {
+            return Paths.get(override);
+        }
+        return getUserDataDir().resolve("config");
+    }
+
     public static Path getDatabasePath() {
         String override = System.getProperty("studyspace.db");
         if (override != null && !override.trim().isEmpty()) {

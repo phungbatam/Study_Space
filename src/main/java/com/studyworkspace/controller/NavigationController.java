@@ -35,6 +35,8 @@ public class NavigationController {
 
     public JComponent view(String id) { return views.get(id); }
 
+    public boolean contains(String id) { return views.containsKey(id); }
+
     public String current() { return current; }
 
     public String currentTitle() { return titles.get(current); }
