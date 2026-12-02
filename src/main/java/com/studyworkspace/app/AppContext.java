@@ -12,6 +12,7 @@ import com.studyworkspace.repository.ActivityRepository;
 import com.studyworkspace.repository.DocumentRepository;
 import com.studyworkspace.repository.FolderRepository;
 import com.studyworkspace.repository.GoalRepository;
+import com.studyworkspace.repository.NotificationJobRepository;
 import com.studyworkspace.repository.PomodoroSessionRepository;
 import com.studyworkspace.repository.ReminderRepository;
 import com.studyworkspace.repository.ScheduleRepository;
@@ -20,12 +21,17 @@ import com.studyworkspace.repository.StudySessionRepository;
 import com.studyworkspace.repository.SubjectRepository;
 import com.studyworkspace.repository.TagRepository;
 import com.studyworkspace.repository.TaskRepository;
+import com.studyworkspace.repository.TimetablePeriodRepository;
+import com.studyworkspace.repository.TimetableRepository;
 import com.studyworkspace.service.AdvancedStatsService;
+import com.studyworkspace.service.DailyPlanService;
 import com.studyworkspace.service.DocumentService;
 import com.studyworkspace.service.ExportService;
 import com.studyworkspace.service.FolderService;
 import com.studyworkspace.service.GoalService;
 import com.studyworkspace.service.MusicService;
+import com.studyworkspace.service.NotificationScheduler;
+import com.studyworkspace.service.NotificationService;
 import com.studyworkspace.service.PomodoroService;
 import com.studyworkspace.service.ReminderService;
 import com.studyworkspace.service.ScheduleService;
@@ -35,13 +41,18 @@ import com.studyworkspace.service.StatisticsService;
 import com.studyworkspace.service.SubjectService;
 import com.studyworkspace.service.TagService;
 import com.studyworkspace.service.TaskService;
+import com.studyworkspace.service.TimetableService;
 import com.studyworkspace.service.update.UpdateManager;
 
 public final class AppContext {
     private final AppEventBus eventBus = new AppEventBus();
     private final SubjectService subjectService;
+    private final TimetableService timetableService;
     private final ScheduleService scheduleService;
     private final TaskService taskService;
+    private final DailyPlanService dailyPlanService;
+    private final NotificationService notificationService;
+    private final NotificationScheduler notificationScheduler;
     private final GoalService goalService;
     private final FolderService folderService;
     private final DocumentService documentService;
@@ -76,17 +87,28 @@ public final class AppContext {
         TagRepository tagRepository = new TagRepository();
         PomodoroSessionRepository pomodoroRepository = new PomodoroSessionRepository();
         ReminderRepository reminderRepository = new ReminderRepository();
+        TimetableRepository timetableRepository = new TimetableRepository();
+        TimetablePeriodRepository timetablePeriodRepository = new TimetablePeriodRepository();
+        NotificationJobRepository notificationJobRepository = new NotificationJobRepository();
 
         tagService = new TagService(tagRepository, activityRepository, eventBus);
         subjectService = new SubjectService(subjectRepository, activityRepository, eventBus);
-        scheduleService = new ScheduleService(scheduleRepository, sessionRepository, activityRepository, eventBus);
+        settingsService = new SettingsService(settingsRepository, eventBus);
+        notificationService = new NotificationService(notificationJobRepository, taskRepository, scheduleRepository,
+                settingsService, activityRepository, eventBus);
+        notificationScheduler = new NotificationScheduler(notificationService);
+        timetableService = new TimetableService(timetableRepository, timetablePeriodRepository,
+                activityRepository, eventBus);
+        scheduleService = new ScheduleService(scheduleRepository, sessionRepository, activityRepository, eventBus,
+                notificationService);
         reminderService = new ReminderService(reminderRepository, activityRepository, eventBus);
-        taskService = new TaskService(taskRepository, activityRepository, eventBus, tagService, reminderService);
+        taskService = new TaskService(taskRepository, activityRepository, eventBus, tagService, reminderService,
+                notificationService);
+        dailyPlanService = new DailyPlanService(scheduleService, taskService, activityRepository, eventBus);
         goalService = new GoalService(goalRepository, activityRepository, eventBus, taskService);
         folderService = new FolderService(folderRepository, activityRepository, eventBus);
         documentService = new DocumentService(documentRepository, folderRepository, activityRepository, eventBus, tagService);
-        statisticsService = new StatisticsService(scheduleService, taskService, sessionRepository, activityRepository, eventBus);
-        settingsService = new SettingsService(settingsRepository, eventBus);
+        statisticsService = new StatisticsService(dailyPlanService, taskService, sessionRepository, activityRepository, eventBus);
         musicService = new MusicService(settingsService, eventBus);
         updateManager = new UpdateManager(settingsService, eventBus);
         securityService = new SecurityService(settingsService);
@@ -126,13 +148,18 @@ public final class AppContext {
     public PluginManager getPluginManager() { return pluginManager; }
 
     public void close() {
+        notificationScheduler.stop();
         pluginManager.close();
         configurationManager.close();
     }
     public UpdateManager getUpdateManager() { return updateManager; }
     public SubjectService getSubjectService() { return subjectService; }
+    public TimetableService getTimetableService() { return timetableService; }
     public ScheduleService getScheduleService() { return scheduleService; }
     public TaskService getTaskService() { return taskService; }
+    public DailyPlanService getDailyPlanService() { return dailyPlanService; }
+    public NotificationService getNotificationService() { return notificationService; }
+    public NotificationScheduler getNotificationScheduler() { return notificationScheduler; }
     public GoalService getGoalService() { return goalService; }
     public FolderService getFolderService() { return folderService; }
     public DocumentService getDocumentService() { return documentService; }

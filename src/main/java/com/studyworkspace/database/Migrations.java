@@ -134,6 +134,70 @@ public final class Migrations {
             "ALTER TABLE tasks ADD COLUMN custom_days TEXT NOT NULL DEFAULT ''",
             "ALTER TABLE tasks ADD COLUMN recurrence_end TEXT"
         });
+        migrations.put(9, new String[]{
+            "CREATE TABLE IF NOT EXISTS timetables (" +
+                "id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, " +
+                "start_date TEXT NOT NULL, end_date TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 0, " +
+                "created_at TEXT NOT NULL, updated_at TEXT NOT NULL)",
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_timetables_single_active ON timetables(active) WHERE active = 1",
+            "CREATE TABLE IF NOT EXISTS timetable_periods (" +
+                "id INTEGER PRIMARY KEY AUTOINCREMENT, " +
+                "timetable_id INTEGER NOT NULL REFERENCES timetables(id) ON DELETE CASCADE, " +
+                "position INTEGER NOT NULL, label TEXT NOT NULL DEFAULT '', " +
+                "start_time TEXT NOT NULL, end_time TEXT NOT NULL, " +
+                "created_at TEXT NOT NULL, updated_at TEXT NOT NULL, " +
+                "UNIQUE(timetable_id, position))",
+            "CREATE INDEX IF NOT EXISTS idx_timetable_periods_timetable ON timetable_periods(timetable_id, position)",
+            "ALTER TABLE schedules ADD COLUMN timetable_id INTEGER REFERENCES timetables(id) ON DELETE SET NULL",
+            "ALTER TABLE schedules ADD COLUMN room TEXT NOT NULL DEFAULT ''",
+            "ALTER TABLE schedules ADD COLUMN teacher TEXT NOT NULL DEFAULT ''",
+            "ALTER TABLE schedules ADD COLUMN period_start INTEGER",
+            "ALTER TABLE schedules ADD COLUMN period_end INTEGER",
+            "CREATE INDEX IF NOT EXISTS idx_schedules_timetable_start ON schedules(timetable_id, start_ts)",
+            "ALTER TABLE schedule_exceptions ADD COLUMN override_subject_id INTEGER REFERENCES subjects(id) ON DELETE SET NULL",
+            "ALTER TABLE schedule_exceptions ADD COLUMN override_title TEXT",
+            "ALTER TABLE schedule_exceptions ADD COLUMN override_description TEXT",
+            "ALTER TABLE schedule_exceptions ADD COLUMN override_start_ts TEXT",
+            "ALTER TABLE schedule_exceptions ADD COLUMN override_end_ts TEXT",
+            "ALTER TABLE schedule_exceptions ADD COLUMN override_room TEXT",
+            "ALTER TABLE schedule_exceptions ADD COLUMN override_teacher TEXT",
+            "ALTER TABLE schedule_exceptions ADD COLUMN override_color TEXT",
+            "ALTER TABLE schedule_exceptions ADD COLUMN override_notes TEXT",
+            "ALTER TABLE tasks ADD COLUMN plan_date TEXT",
+            "ALTER TABLE tasks ADD COLUMN start_at TEXT",
+            "ALTER TABLE tasks ADD COLUMN reminder_lead_minutes INTEGER",
+            "ALTER TABLE tasks ADD COLUMN reminder_reference TEXT NOT NULL DEFAULT 'DEADLINE'",
+            "CREATE INDEX IF NOT EXISTS idx_tasks_plan_date ON tasks(plan_date, start_at)",
+            "CREATE TABLE IF NOT EXISTS notification_jobs (" +
+                "id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, entity_type TEXT NOT NULL, " +
+                "entity_id INTEGER NOT NULL, occurrence_key TEXT NOT NULL DEFAULT '', fire_at TEXT NOT NULL, " +
+                "status TEXT NOT NULL DEFAULT 'PENDING', title TEXT NOT NULL DEFAULT '', " +
+                "body TEXT NOT NULL DEFAULT '', dedupe_key TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL, " +
+                "sent_at TEXT, snooze_until TEXT)",
+            "CREATE INDEX IF NOT EXISTS idx_notification_jobs_due ON notification_jobs(status, fire_at)",
+            "CREATE INDEX IF NOT EXISTS idx_notification_jobs_entity ON notification_jobs(entity_type, entity_id)",
+            "INSERT OR IGNORE INTO notification_jobs(kind, entity_type, entity_id, occurrence_key, fire_at, " +
+                "status, title, body, dedupe_key, created_at, sent_at, snooze_until) " +
+                "SELECT 'TASK_DEADLINE', 'TASK', r.task_id, '', r.remind_at, " +
+                "CASE r.status WHEN 'SENT' THEN 'SENT' WHEN 'SNOOZED' THEN 'SNOOZED' " +
+                "WHEN 'DISMISSED' THEN 'DISMISSED' ELSE 'PENDING' END, " +
+                "COALESCE(t.title, ''), '', 'task:' || r.task_id || ':deadline', " +
+                "COALESCE(r.created_at, r.remind_at), r.sent_at, " +
+                "CASE WHEN r.status = 'SNOOZED' THEN r.remind_at ELSE NULL END " +
+                "FROM reminders r LEFT JOIN tasks t ON t.id = r.task_id " +
+                "WHERE r.remind_at IS NOT NULL ORDER BY r.id",
+            "INSERT OR IGNORE INTO settings(key, value) VALUES ('notifications.graceMinutes', '10')"
+        });
         return migrations;
+    }
+
+    public static int latestVersion() {
+        int latest = 0;
+        for (Integer version : all().keySet()) {
+            if (version != null && version.intValue() > latest) {
+                latest = version.intValue();
+            }
+        }
+        return latest;
     }
 }

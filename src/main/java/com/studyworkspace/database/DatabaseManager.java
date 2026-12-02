@@ -1,5 +1,6 @@
 package com.studyworkspace.database;
 
+import com.studyworkspace.config.AppConfig;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -20,13 +21,15 @@ public final class DatabaseManager {
         if (instance != null) {
             return instance;
         }
-        instance = new DatabaseManager(path);
-        try (Connection connection = instance.newConnection()) {
-            DatabaseInitializer.initialize(connection);
-        } catch (SQLException e) {
-            throw new IllegalStateException("Cannot initialize database: " + e.getMessage(), e);
+        DatabaseManager manager = new DatabaseManager(path);
+        try {
+            DatabaseBootstrap.initialize(path, AppConfig.getBackupDir());
+            instance = manager;
+            return instance;
+        } catch (RuntimeException e) {
+            instance = null;
+            throw e;
         }
-        return instance;
     }
 
     public static DatabaseManager get() {

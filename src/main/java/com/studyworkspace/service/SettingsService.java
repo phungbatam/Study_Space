@@ -33,7 +33,8 @@ public class SettingsService {
             "music.folder", "music.volume", "music.shuffle", "music.repeat", "music.focusSound",
             "music.autoStartOnFocus",
             "backup.autoOnExit", "backup.retentionCount",
-            "reminders.enabled", "reminders.leadMinutes"
+            "reminders.enabled", "reminders.leadMinutes",
+            "notifications.graceMinutes", "notifications.scheduleLeadMinutes"
     };
 
     private final SettingsRepository repository;

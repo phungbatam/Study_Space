@@ -25,6 +25,10 @@ public class Task {
     private int interval = 1;
     private String customDays = "";
     private LocalDate recurrenceEnd;
+    private LocalDate planDate;
+    private LocalDateTime startAt;
+    private Integer reminderLeadMinutes;
+    private ReminderReference reminderReference = ReminderReference.DEADLINE;
 
     public int getId() { return id; }
     public void setId(int id) { this.id = id; }
@@ -64,6 +68,18 @@ public class Task {
     public void setCustomDays(String customDays) { this.customDays = customDays == null ? "" : customDays.trim(); }
     public LocalDate getRecurrenceEnd() { return recurrenceEnd; }
     public void setRecurrenceEnd(LocalDate recurrenceEnd) { this.recurrenceEnd = recurrenceEnd; }
+    public LocalDate getPlanDate() { return planDate; }
+    public void setPlanDate(LocalDate planDate) { this.planDate = planDate; }
+    public LocalDateTime getStartAt() { return startAt; }
+    public void setStartAt(LocalDateTime startAt) { this.startAt = startAt; }
+    public Integer getReminderLeadMinutes() { return reminderLeadMinutes; }
+    public void setReminderLeadMinutes(Integer reminderLeadMinutes) { this.reminderLeadMinutes = reminderLeadMinutes; }
+    public ReminderReference getReminderReference() {
+        return reminderReference == null ? ReminderReference.DEADLINE : reminderReference;
+    }
+    public void setReminderReference(ReminderReference reminderReference) {
+        this.reminderReference = reminderReference == null ? ReminderReference.DEADLINE : reminderReference;
+    }
 
     private static String value(String text) { return text == null ? "" : text; }
 }

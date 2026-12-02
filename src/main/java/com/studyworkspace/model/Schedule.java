@@ -18,6 +18,11 @@ public class Schedule {
     private int interval = 1;
     private String customDays = "";
     private LocalDate recurrenceEnd;
+    private Integer timetableId;
+    private String room = "";
+    private String teacher = "";
+    private Integer periodStart;
+    private Integer periodEnd;
     private String createdAt;
     private String updatedAt;
     private String subjectName = "";
@@ -50,6 +55,16 @@ public class Schedule {
     public void setCustomDays(String customDays) { this.customDays = customDays == null ? "" : customDays; }
     public java.time.LocalDate getRecurrenceEnd() { return recurrenceEnd; }
     public void setRecurrenceEnd(java.time.LocalDate recurrenceEnd) { this.recurrenceEnd = recurrenceEnd; }
+    public Integer getTimetableId() { return timetableId; }
+    public void setTimetableId(Integer timetableId) { this.timetableId = timetableId; }
+    public String getRoom() { return room; }
+    public void setRoom(String room) { this.room = value(room); }
+    public String getTeacher() { return teacher; }
+    public void setTeacher(String teacher) { this.teacher = value(teacher); }
+    public Integer getPeriodStart() { return periodStart; }
+    public void setPeriodStart(Integer periodStart) { this.periodStart = periodStart; }
+    public Integer getPeriodEnd() { return periodEnd; }
+    public void setPeriodEnd(Integer periodEnd) { this.periodEnd = periodEnd; }
     public String getCreatedAt() { return createdAt; }
     public void setCreatedAt(String createdAt) { this.createdAt = createdAt; }
     public String getUpdatedAt() { return updatedAt; }

@@ -1,4 +1,5 @@
 com\studyworkspace\app\AppContext.class
+com\studyworkspace\service\NotificationService$1.class
 com\studyworkspace\view\dialogs\Dialogs.class
 com\studyworkspace\repository\FolderRepository.class
 com\studyworkspace\config\ConfigurationMigration.class
@@ -6,6 +7,7 @@ com\studyworkspace\model\DashboardStats.class
 com\studyworkspace\view\dialogs\CommandPaletteDialog$Palette.class
 com\studyworkspace\view\pages\LibraryPanel$5.class
 com\studyworkspace\service\update\UpdateInstaller.class
+com\studyworkspace\service\TimetableService.class
 com\studyworkspace\view\components\Ui.class
 com\studyworkspace\view\dialogs\CommandPaletteDialog$Palette$3.class
 com\studyworkspace\view\dialogs\TaskDetailDialog$1.class
@@ -29,6 +31,7 @@ com\studyworkspace\config\plugin\PluginInfo.class
 com\studyworkspace\config\ConfigurationProfileManager.class
 com\studyworkspace\service\ReminderService.class
 com\studyworkspace\view\pages\FocusPanel.class
+com\studyworkspace\service\NotificationService$Decision.class
 com\studyworkspace\service\MusicService$Repeat.class
 com\studyworkspace\config\plugin\PluginConfigStore$1.class
 com\studyworkspace\view\dialogs\ScheduleDetailDialog$DetailDialog$1.class
@@ -47,6 +50,7 @@ com\studyworkspace\view\pages\FocusPanel$2.class
 com\studyworkspace\model\SubjectStats.class
 com\studyworkspace\service\update\UpdateSignature$Result.class
 com\studyworkspace\view\pages\InsightsPanel$Snapshot.class
+com\studyworkspace\model\ReminderReference.class
 com\studyworkspace\view\dialogs\DocumentDetailDialog$1.class
 com\studyworkspace\model\DailyStats.class
 com\studyworkspace\view\pages\MusicPanel$1.class
@@ -101,6 +105,7 @@ com\studyworkspace\view\dialogs\ScheduleDialog.class
 com\studyworkspace\controller\ActionController.class
 com\studyworkspace\controller\NavigationController.class
 com\studyworkspace\view\pages\CalendarPanel$DayCanvas.class
+com\studyworkspace\repository\TimetableRepository.class
 com\studyworkspace\service\update\UpdateInstaller$Status.class
 com\studyworkspace\view\dialogs\FolderDialog$1.class
 com\studyworkspace\view\dialogs\FolderPickerDialog$PickerDialog.class
@@ -108,6 +113,7 @@ com\studyworkspace\view\dialogs\FolderPickerDialog.class
 com\studyworkspace\config\ConfigType.class
 com\studyworkspace\database\DbWork.class
 com\studyworkspace\view\pages\TasksPanel$DueRenderer.class
+com\studyworkspace\model\NotificationJob.class
 com\studyworkspace\view\dialogs\FormDialog$1.class
 com\studyworkspace\view\pages\MusicPanel$2.class
 com\studyworkspace\view\pages\InsightsPanel$StudyHeatmap$HeatmapGrid$2.class
@@ -119,10 +125,12 @@ com\studyworkspace\service\update\UpdateVerifier.class
 com\studyworkspace\i18n\Messages.class
 com\studyworkspace\view\pages\HomePanel$5.class
 com\studyworkspace\view\pages\SubjectsPanel$ColorRenderer$1.class
+com\studyworkspace\model\NotificationEntityType.class
 com\studyworkspace\service\update\UpdateSignature$1.class
 com\studyworkspace\view\dialogs\TaskDialog$1.class
 com\studyworkspace\view\pages\LibraryPanel$SizeRenderer.class
 com\studyworkspace\service\ExportService$AppContextExports.class
+com\studyworkspace\service\NotificationService$Action.class
 com\studyworkspace\view\dialogs\ScheduleDialog$ScheduleForm.class
 com\studyworkspace\view\pages\TagsPanel$ColorRenderer.class
 com\studyworkspace\view\pages\SettingsPanel$6.class
@@ -148,6 +156,7 @@ com\studyworkspace\database\DatabaseManager.class
 com\studyworkspace\config\ConfigurationSchema.class
 com\studyworkspace\service\update\Json.class
 com\studyworkspace\view\pages\LibraryPanel$LibrarySnapshot.class
+com\studyworkspace\model\Timetable.class
 com\studyworkspace\view\dialogs\DocumentDialog.class
 com\studyworkspace\view\pages\MusicPanel$4.class
 com\studyworkspace\view\pages\InsightsPanel$StudyHeatmap$HeatmapGrid$1.class
@@ -180,6 +189,7 @@ com\studyworkspace\service\YouTubeAudioPlayer$1.class
 com\studyworkspace\view\components\RoundPanel.class
 com\studyworkspace\model\TaskStatus.class
 com\studyworkspace\view\pages\HomePanel$2.class
+com\studyworkspace\model\NotificationStatus.class
 com\studyworkspace\view\dialogs\StudyGoalDialog.class
 com\studyworkspace\view\dialogs\SubjectMergeDialog$MergeForm.class
 com\studyworkspace\view\pages\TagsPanel$1.class
@@ -206,8 +216,10 @@ com\studyworkspace\view\dialogs\QuickTaskDialog$QuickTaskForm.class
 com\studyworkspace\view\pages\SettingsPanel$11.class
 com\studyworkspace\view\pages\MusicPanel$TrackRenderer.class
 com\studyworkspace\command\KeybindingDispatcher$1.class
+com\studyworkspace\service\NotificationService$Desired.class
 com\studyworkspace\config\ConfigurationRegistry.class
 com\studyworkspace\view\pages\SettingsPanel$3.class
+com\studyworkspace\service\DailyPlanService.class
 com\studyworkspace\service\update\Json$1.class
 com\studyworkspace\view\dialogs\QuickTaskDialog.class
 com\studyworkspace\config\ConfigurationWatcher.class
@@ -226,9 +238,11 @@ com\studyworkspace\view\pages\InsightsPanel$StudyHeatmap$HeatmapGrid.class
 com\studyworkspace\view\pages\LibraryPanel$4.class
 com\studyworkspace\command\Command.class
 com\studyworkspace\view\pages\LibraryPanel$DocumentTableModel.class
+com\studyworkspace\repository\TimetablePeriodRepository.class
 com\studyworkspace\view\components\SearchField$2.class
 com\studyworkspace\view\pages\FocusPanel$3.class
 com\studyworkspace\service\update\UpdateSettings.class
+com\studyworkspace\database\DatabaseBootstrap.class
 com\studyworkspace\view\components\ChillVideoPanel.class
 com\studyworkspace\config\ConfigurationManager$1$1.class
 com\studyworkspace\model\RecurrenceType.class
@@ -268,6 +282,7 @@ com\studyworkspace\service\update\VersionInfo.class
 com\studyworkspace\view\pages\SettingsPanel$1.class
 com\studyworkspace\view\pages\MusicPanel$VideoRenderer.class
 com\studyworkspace\command\KeybindingManager.class
+com\studyworkspace\service\NotificationScheduler.class
 com\studyworkspace\model\PomodoroMode.class
 com\studyworkspace\view\components\Icons.class
 com\studyworkspace\service\SecurityService.class
@@ -282,6 +297,7 @@ com\studyworkspace\view\dialogs\KeyCaptureDialog$1.class
 com\studyworkspace\view\pages\LibraryPanel$NameRenderer.class
 com\studyworkspace\view\dialogs\TagDialog.class
 com\studyworkspace\repository\SubjectRepository.class
+com\studyworkspace\service\NotificationService.class
 com\studyworkspace\config\AppConfigBridge.class
 com\studyworkspace\repository\ActivityRepository.class
 com\studyworkspace\view\dialogs\DialogControls$2.class
@@ -322,6 +338,7 @@ com\studyworkspace\view\dialogs\SecurityDialog$DisableForm.class
 com\studyworkspace\view\dialogs\CommandPaletteDialog$CommandRenderer.class
 com\studyworkspace\view\pages\TasksPanel$5.class
 com\studyworkspace\view\pages\SubjectsPanel$SubjectTableModel.class
+com\studyworkspace\model\TimetablePeriod.class
 com\studyworkspace\view\pages\ConfigurationCenterPanel$5.class
 com\studyworkspace\repository\SettingsRepository.class
 com\studyworkspace\service\GoalService.class
@@ -346,12 +363,14 @@ com\studyworkspace\view\MainFrame$1.class
 com\studyworkspace\service\MusicService$State.class
 com\studyworkspace\service\StatisticsService.class
 com\studyworkspace\view\components\Ui$2.class
+com\studyworkspace\database\MigrationBackup.class
 com\studyworkspace\view\dialogs\QuickFindDialog$QuickFind.class
 com\studyworkspace\view\components\NavButton$1.class
 com\studyworkspace\model\Schedule.class
 com\studyworkspace\app\Main.class
 com\studyworkspace\service\update\UpdateDownloader$Source.class
 com\studyworkspace\config\JsonFileProvider$1.class
+com\studyworkspace\model\SeriesEditMode.class
 com\studyworkspace\view\pages\InsightsPanel$1.class
 com\studyworkspace\view\dialogs\SecurityDialog$SetForm.class
 com\studyworkspace\view\dialogs\CommandPaletteDialog$1.class
@@ -375,6 +394,7 @@ com\studyworkspace\view\pages\TasksPanel.class
 com\studyworkspace\model\Folder.class
 com\studyworkspace\view\dialogs\GoalDialog.class
 com\studyworkspace\model\Priority.class
+com\studyworkspace\model\DailyPlan.class
 com\studyworkspace\service\update\UpdateSignature$State.class
 com\studyworkspace\service\update\UpdateManager.class
 com\studyworkspace\view\pages\SettingsPanel$10.class
@@ -384,6 +404,7 @@ com\studyworkspace\view\pages\InsightsPanel.class
 com\studyworkspace\service\TaskService.class
 com\studyworkspace\view\pages\LibraryPanel$1.class
 com\studyworkspace\view\dialogs\TagDialog$1.class
+com\studyworkspace\model\NotificationKind.class
 com\studyworkspace\service\ScheduleService.class
 com\studyworkspace\service\update\UpdateManager$CheckCallback.class
 com\studyworkspace\service\DocumentService.class
@@ -402,6 +423,7 @@ com\studyworkspace\view\pages\LibraryPanel$FolderTreeRenderer.class
 com\studyworkspace\command\CommandRegistry.class
 com\studyworkspace\view\pages\InsightsPanel$MinutesChart$2.class
 com\studyworkspace\config\ConfigurationManager$ProfileData.class
+com\studyworkspace\repository\NotificationJobRepository.class
 com\studyworkspace\view\pages\SettingsPanel$BackupCellRenderer.class
 com\studyworkspace\view\pages\SettingsPanel$WrappedText.class
 com\studyworkspace\view\dialogs\QuickFindDialog$QuickFind$ResultRenderer.class

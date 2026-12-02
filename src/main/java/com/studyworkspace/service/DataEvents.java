@@ -3,7 +3,10 @@ package com.studyworkspace.service;
 public final class DataEvents {
     public static final String SUBJECTS = "subjects";
     public static final String SCHEDULES = "schedules";
+    public static final String TIMETABLES = "timetables";
     public static final String TASKS = "tasks";
+    public static final String DAILY_PLAN = "daily-plan";
+    public static final String NOTIFICATIONS = "notifications";
     public static final String GOALS = "goals";
     public static final String FOLDERS = "folders";
     public static final String DOCUMENTS = "documents";

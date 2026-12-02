@@ -5,12 +5,14 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
 import com.studyworkspace.model.RecurrenceType;
+import com.studyworkspace.model.ReminderReference;
 import com.studyworkspace.model.Task;
 import com.studyworkspace.utils.DateUtils;
 
@@ -37,6 +39,18 @@ public class TaskRepository extends JdbcRepository {
                 " WHERE t.due_at BETWEEN ? AND ? ORDER BY t.due_at")) {
             ps.setString(1, DateUtils.toStorage(from));
             ps.setString(2, DateUtils.toStorage(to));
+            return collect(ps);
+        }
+    }
+
+    public List<Task> findByPlanDate(LocalDate date) {
+        return query(connection -> findByPlanDate(connection, date));
+    }
+
+    public List<Task> findByPlanDate(Connection connection, LocalDate date) throws SQLException {
+        try (PreparedStatement ps = connection.prepareStatement(SELECT +
+                " WHERE t.plan_date = ? ORDER BY t.start_at IS NULL, t.start_at, t.due_at IS NULL, t.due_at")) {
+            ps.setString(1, DateUtils.toStorage(date));
             return collect(ps);
         }
     }
@@ -72,8 +86,10 @@ public class TaskRepository extends JdbcRepository {
     public int insert(Connection connection, Task task) throws SQLException {
         try (PreparedStatement ps = connection.prepareStatement(
                 "INSERT INTO tasks(subject_id, title, description, notes, created_at, due_at, priority, status, " +
-                        "completed_at, updated_at, recurrence, recurrence_interval, custom_days, recurrence_end) " +
-                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", Statement.RETURN_GENERATED_KEYS)) {
+                        "completed_at, updated_at, recurrence, recurrence_interval, custom_days, recurrence_end, " +
+                        "plan_date, start_at, reminder_lead_minutes, reminder_reference) " +
+                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                Statement.RETURN_GENERATED_KEYS)) {
             writeTask(ps, task, true);
             ps.executeUpdate();
             try (ResultSet keys = ps.getGeneratedKeys()) {
@@ -90,9 +106,10 @@ public class TaskRepository extends JdbcRepository {
         try (PreparedStatement ps = connection.prepareStatement(
                 "UPDATE tasks SET subject_id = ?, title = ?, description = ?, notes = ?, due_at = ?, priority = ?, " +
                         "status = ?, completed_at = ?, updated_at = ?, recurrence = ?, recurrence_interval = ?, " +
-                        "custom_days = ?, recurrence_end = ? WHERE id = ?")) {
+                        "custom_days = ?, recurrence_end = ?, plan_date = ?, start_at = ?, reminder_lead_minutes = ?, " +
+                        "reminder_reference = ? WHERE id = ?")) {
             writeTask(ps, task, false);
-            ps.setInt(14, task.getId());
+            ps.setInt(18, task.getId());
             ps.executeUpdate();
         }
     }
@@ -123,12 +140,16 @@ public class TaskRepository extends JdbcRepository {
             ps.setString(6, DateUtils.toStorage(task.getDueAt()));
             ps.setString(7, task.getPriority().name());
             ps.setString(8, task.getStatus().name());
-            ps.setString(9, task.getCompletedAt() == null ? null : DateUtils.toStorage(task.getCompletedAt()));
+            ps.setString(9, DateUtils.toStorage(task.getCompletedAt()));
             ps.setString(10, now);
             ps.setString(11, task.getRecurrence().name());
             ps.setInt(12, task.getInterval());
             ps.setString(13, task.getCustomDays());
             ps.setString(14, DateUtils.toStorage(task.getRecurrenceEnd()));
+            ps.setString(15, DateUtils.toStorage(task.getPlanDate()));
+            ps.setString(16, DateUtils.toStorage(task.getStartAt()));
+            setNullableInt(ps, 17, task.getReminderLeadMinutes());
+            ps.setString(18, task.getReminderReference().name());
         } else {
             ps.setString(5, DateUtils.toStorage(task.getDueAt()));
             ps.setString(6, task.getPriority().name());
@@ -139,6 +160,10 @@ public class TaskRepository extends JdbcRepository {
             ps.setInt(11, task.getInterval());
             ps.setString(12, task.getCustomDays());
             ps.setString(13, DateUtils.toStorage(task.getRecurrenceEnd()));
+            ps.setString(14, DateUtils.toStorage(task.getPlanDate()));
+            ps.setString(15, DateUtils.toStorage(task.getStartAt()));
+            setNullableInt(ps, 16, task.getReminderLeadMinutes());
+            ps.setString(17, task.getReminderReference().name());
         }
     }
 
@@ -155,8 +180,7 @@ public class TaskRepository extends JdbcRepository {
     private Task map(ResultSet rs) throws SQLException {
         Task task = new Task();
         task.setId(rs.getInt("id"));
-        int subjectId = rs.getInt("subject_id");
-        task.setSubjectId(rs.wasNull() ? null : subjectId);
+        task.setSubjectId(nullableInt(rs, "subject_id"));
         task.setSubjectName(nullableString(rs, "subject_name"));
         task.setTitle(nullableString(rs, "title"));
         task.setDescription(nullableString(rs, "description"));
@@ -171,7 +195,24 @@ public class TaskRepository extends JdbcRepository {
         task.setInterval(rs.getInt("recurrence_interval"));
         task.setCustomDays(nullableString(rs, "custom_days"));
         task.setRecurrenceEnd(DateUtils.parseDate(rs.getString("recurrence_end")));
+        task.setPlanDate(DateUtils.parseDate(rs.getString("plan_date")));
+        task.setStartAt(DateUtils.parseDateTime(rs.getString("start_at")));
+        task.setReminderLeadMinutes(nullableInt(rs, "reminder_lead_minutes"));
+        task.setReminderReference(parseReminderReference(rs.getString("reminder_reference")));
         return task;
+    }
+
+    private static Integer nullableInt(ResultSet rs, String column) throws SQLException {
+        int value = rs.getInt(column);
+        return rs.wasNull() ? null : value;
+    }
+
+    private static void setNullableInt(PreparedStatement ps, int index, Integer value) throws SQLException {
+        if (value == null) {
+            ps.setNull(index, java.sql.Types.INTEGER);
+        } else {
+            ps.setInt(index, value);
+        }
     }
 
     private static RecurrenceType parseRecurrence(String value) {
@@ -179,6 +220,14 @@ public class TaskRepository extends JdbcRepository {
             return RecurrenceType.valueOf(value == null ? "NONE" : value);
         } catch (IllegalArgumentException e) {
             return RecurrenceType.NONE;
+        }
+    }
+
+    private static ReminderReference parseReminderReference(String value) {
+        try {
+            return ReminderReference.valueOf(value == null ? "DEADLINE" : value);
+        } catch (IllegalArgumentException e) {
+            return ReminderReference.DEADLINE;
         }
     }
 

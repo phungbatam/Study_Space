@@ -21,6 +21,10 @@ public final class DateUtils {
         return value == null ? null : value.toString();
     }
 
+    public static String toStorage(LocalTime value) {
+        return value == null ? null : value.toString();
+    }
+
     public static LocalDateTime parseDateTime(String value) {
         if (value == null || value.isEmpty()) {
             return null;
@@ -38,6 +42,17 @@ public final class DateUtils {
         }
         try {
             return LocalDate.parse(value);
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    public static LocalTime parseTime(String value) {
+        if (value == null || value.isEmpty()) {
+            return null;
+        }
+        try {
+            return LocalTime.parse(value);
         } catch (RuntimeException e) {
             return null;
         }

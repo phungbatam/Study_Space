@@ -5,11 +5,13 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import com.studyworkspace.app.AppEventBus;
+import com.studyworkspace.model.DailyPlan;
 import com.studyworkspace.model.DashboardStats;
-import com.studyworkspace.model.ScheduleOccurrence;
 import com.studyworkspace.model.SubjectStats;
 import com.studyworkspace.model.Task;
 import com.studyworkspace.model.TaskStatus;
@@ -18,16 +20,16 @@ import com.studyworkspace.repository.StudySessionRepository;
 import com.studyworkspace.utils.DateUtils;
 
 public class StatisticsService {
-    private final ScheduleService scheduleService;
+    private final DailyPlanService dailyPlanService;
     private final TaskService taskService;
     private final StudySessionRepository sessionRepository;
     private final ActivityRepository activityRepository;
     private final AppEventBus eventBus;
 
-    public StatisticsService(ScheduleService scheduleService, TaskService taskService,
+    public StatisticsService(DailyPlanService dailyPlanService, TaskService taskService,
                              StudySessionRepository sessionRepository, ActivityRepository activityRepository,
                              AppEventBus eventBus) {
-        this.scheduleService = scheduleService;
+        this.dailyPlanService = dailyPlanService;
         this.taskService = taskService;
         this.sessionRepository = sessionRepository;
         this.activityRepository = activityRepository;
@@ -49,52 +51,54 @@ public class StatisticsService {
         LocalDate today = LocalDate.now();
         LocalDateTime start = DateUtils.startOfDay(today);
         LocalDateTime end = DateUtils.endOfDay(today);
+        LocalDateTime now = LocalDateTime.now();
 
-        List<ScheduleOccurrence> schedules = scheduleService.occurrencesBetween(start, end);
-        stats.setTodaySchedules(schedules);
+        DailyPlan plan = dailyPlanService.plan(today, now);
+        stats.setTodaySchedules(plan.getSchedules());
         stats.setStudyMinutesToday(sessionRepository.minutesBetween(start, end));
         stats.setStudyMinutesWeek(sessionRepository.minutesBetween(
                 DateUtils.startOfDay(today.minusDays(6)), DateUtils.endOfDay(today)));
         stats.setSessionsToday(sessionRepository.findBetween(start, end).size());
 
-        List<Task> tasks = taskService.findAll();
-        List<Task> todayTasks = new ArrayList<Task>();
-        List<Task> upcoming = new ArrayList<Task>();
-        int completedToday = 0;
+        List<Task> todayTasks = plan.allTasks();
+        Set<Integer> plannedToday = new HashSet<Integer>();
+        for (Task task : plan.getPlannedTasks()) {
+            plannedToday.add(Integer.valueOf(task.getId()));
+        }
+        int completedToday = plan.getCompletedTasks().size();
         int openToday = 0;
-        LocalDateTime now = LocalDateTime.now();
-        LocalDateTime weekEnd = now.plusDays(7);
-        for (Task task : tasks) {
-            boolean dueToday = task.getDueAt() != null && task.getDueAt().toLocalDate().equals(today);
-            boolean completedTodayFlag = task.getCompletedAt() != null && task.getCompletedAt().toLocalDate().equals(today);
-            if (completedTodayFlag) {
-                completedToday++;
-            }
+        for (Task task : todayTasks) {
             boolean isOpen = task.getStatus() != TaskStatus.COMPLETED && task.getStatus() != TaskStatus.CANCELLED;
-            boolean overdue = isOpen && task.getDueAt() != null && task.getDueAt().isBefore(now);
-            boolean noDueDate = isOpen && task.getDueAt() == null;
-            if (dueToday || completedTodayFlag || overdue || noDueDate) {
-                todayTasks.add(task);
+            if (!isOpen) {
+                continue;
             }
-            if (isOpen) {
-                if (dueToday || overdue || noDueDate) {
-                    openToday++;
-                }
-                if (task.getDueAt() != null && task.getDueAt().isAfter(now) && task.getDueAt().isBefore(weekEnd)) {
-                    upcoming.add(task);
-                }
+            boolean dueToday = task.getDueAt() != null && task.getDueAt().toLocalDate().equals(today);
+            boolean overdue = task.getDueAt() != null && task.getDueAt().isBefore(now);
+            boolean noDueDate = task.getDueAt() == null;
+            if (dueToday || overdue || noDueDate || plannedToday.contains(Integer.valueOf(task.getId()))) {
+                openToday++;
             }
         }
-        Collections.sort(todayTasks, Comparator.comparing(Task::getDueAt, Comparator.nullsLast(Comparator.naturalOrder())));
+
+        List<Task> upcoming = new ArrayList<Task>();
+        LocalDateTime weekEnd = now.plusDays(7);
+        for (Task task : taskService.findAll()) {
+            boolean isOpen = task.getStatus() != TaskStatus.COMPLETED && task.getStatus() != TaskStatus.CANCELLED;
+            if (isOpen && task.getDueAt() != null && task.getDueAt().isAfter(now)
+                    && task.getDueAt().isBefore(weekEnd)) {
+                upcoming.add(task);
+            }
+        }
         Collections.sort(upcoming, Comparator.comparing(Task::getDueAt));
+        if (upcoming.size() > 6) {
+            upcoming = new ArrayList<Task>(upcoming.subList(0, 6));
+        }
+
         stats.setTodayTasks(todayTasks);
         stats.setTasksCompletedToday(completedToday);
         stats.setTasksOpenToday(openToday);
         int total = completedToday + openToday;
         stats.setCompletionRate(total == 0 ? 0 : (int) Math.round(completedToday * 100.0 / total));
-        if (upcoming.size() > 6) {
-            upcoming = new ArrayList<Task>(upcoming.subList(0, 6));
-        }
         stats.setUpcomingDeadlines(upcoming);
         stats.setRecentUpdates(activityRepository.recent(8));
         stats.setGeneratedAt(now);

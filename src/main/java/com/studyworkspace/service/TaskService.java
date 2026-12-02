@@ -1,6 +1,7 @@
 package com.studyworkspace.service;
 
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -19,20 +20,31 @@ public class TaskService {
     private final AppEventBus eventBus;
     private final TagService tagService;
     private final ReminderService reminderService;
+    private final NotificationService notificationService;
 
     public TaskService(TaskRepository repository, ActivityRepository activityRepository, AppEventBus eventBus,
-                       TagService tagService, ReminderService reminderService) {
+                       TagService tagService, ReminderService reminderService,
+                       NotificationService notificationService) {
         this.repository = repository;
         this.activityRepository = activityRepository;
         this.eventBus = eventBus;
         this.tagService = tagService;
         this.reminderService = reminderService;
+        this.notificationService = notificationService;
     }
 
     public List<Task> findAll() {
         List<Task> tasks = repository.findAll();
         tagService.hydrateTasks(tasks);
         return tasks;
+    }
+
+    public Task findById(int id) {
+        Task task = repository.findById(id).orElseThrow(() -> new ValidationException("Task not found."));
+        List<Task> single = new ArrayList<Task>();
+        single.add(task);
+        tagService.hydrateTasks(single);
+        return task;
     }
 
     public List<Task> findDueBetween(LocalDateTime from, LocalDateTime to) {
@@ -42,6 +54,13 @@ public class TaskService {
     public Task save(Task task) {
         if (task.getTitle().isEmpty()) {
             throw new ValidationException("Task title is required.");
+        }
+        if (task.getStartAt() != null && task.getPlanDate() == null) {
+            task.setPlanDate(task.getStartAt().toLocalDate());
+        }
+        if (task.getStartAt() != null && task.getPlanDate() != null
+                && !task.getStartAt().toLocalDate().equals(task.getPlanDate())) {
+            throw new ValidationException("Planned date must match the task start time.");
         }
         if (task.getStatus() == TaskStatus.COMPLETED && task.getCompletedAt() == null) {
             task.setCompletedAt(LocalDateTime.now());
@@ -59,6 +78,7 @@ public class TaskService {
             repository.update(task);
             activityRepository.log("task", task.getId(), "updated", "Updated task " + task.getTitle());
         }
+        notificationService.syncTask(task);
         eventBus.publish(DataEvents.TASKS);
         return task;
     }
@@ -104,11 +124,20 @@ public class TaskService {
         next.setInterval(completed.getInterval());
         next.setCustomDays(completed.getCustomDays());
         next.setRecurrenceEnd(completed.getRecurrenceEnd());
+        long dayShift = ChronoUnit.DAYS.between(completed.getDueAt(), nextDue);
+        if (completed.getPlanDate() != null) {
+            next.setPlanDate(completed.getPlanDate().plusDays(dayShift));
+        }
+        if (completed.getStartAt() != null) {
+            next.setStartAt(completed.getStartAt().plusDays(dayShift));
+        }
         Integer leadMinutes = reminderService.leadForTask(completed.getId());
         if (leadMinutes == null) {
             leadMinutes = completed.getRemindBeforeMinutes();
         }
         next.setRemindBeforeMinutes(leadMinutes);
+        next.setReminderLeadMinutes(completed.getReminderLeadMinutes());
+        next.setReminderReference(completed.getReminderReference());
         save(next);
         List<Integer> tagIds = new ArrayList<Integer>();
         for (Tag tag : tagService.tagsForTask(completed.getId())) {
@@ -122,6 +151,7 @@ public class TaskService {
 
     public void delete(int id) {
         repository.delete(id);
+        notificationService.cancelEntity(com.studyworkspace.model.NotificationEntityType.TASK, id);
         activityRepository.log("task", id, "deleted", "Deleted task #" + id);
         eventBus.publish(DataEvents.TASKS);
     }

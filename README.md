@@ -176,8 +176,6 @@ mvn exec:java
 
 ### 3.3 Chạy bằng `run.bat` trên Windows
 
-Sau khi đã build:
-
 ```bat
 run.bat
 ```
@@ -186,8 +184,11 @@ run.bat
 
 - Dùng `%JAVA_HOME%\bin\java.exe` nếu bạn đã đặt `JAVA_HOME`.
 - Nếu không có `JAVA_HOME`, dùng `java.exe` trong PATH.
+- Tự chạy `mvn -B -DskipTests package` trước khi chạy để dùng mã mới nhất.
+- Nếu không tìm thấy Maven nhưng đã có `target\study-manager.jar`, chạy jar hiện có.
 - Chuyển tiếp mọi tham số bạn truyền vào `run.bat` cho `java -jar`.
-- Báo lỗi rõ ràng nếu chưa có `target\study-manager.jar`.
+- Giữ nguyên mã thoát của ứng dụng.
+- Báo lỗi rõ ràng nếu thiếu Java, thiếu Maven và chưa có jar, hoặc build thất bại.
 
 ### 3.4 Đóng gói thành `.exe` và gói cập nhật
 
