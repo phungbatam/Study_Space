@@ -30,6 +30,7 @@ public final class UpdateManager {
     private final UpdateDownloader downloader;
     private final ExecutorService executor;
     private volatile UpdateInfo available;
+    private volatile UpdateSignature.Result availableSignature;
     private volatile boolean busy;
 
     public UpdateManager(SettingsService settingsService, AppEventBus eventBus) {
@@ -76,6 +77,7 @@ public final class UpdateManager {
                     result = null;
                 }
                 available = result;
+                availableSignature = result == null ? null : UpdateSignature.verify(result);
                 settings.setLastCheck(System.currentTimeMillis());
                 publish();
             } catch (IOException e) {
@@ -101,6 +103,13 @@ public final class UpdateManager {
             if (callback != null) {
                 SwingUtilities.invokeLater(() -> callback.done(null,
                         "Release metadata does not contain a verified update package."));
+            }
+            return;
+        }
+        final UpdateSignature.Result signature = UpdateSignature.verify(info);
+        if (!signature.verified()) {
+            if (callback != null) {
+                SwingUtilities.invokeLater(() -> callback.done(null, signature.message()));
             }
             return;
         }
@@ -134,7 +143,26 @@ public final class UpdateManager {
     }
 
     public void install(UpdateInfo info, Path packageFile) throws IOException {
+        if (info == null) {
+            throw new IOException("No update metadata was provided");
+        }
+        if (!info.isNewerThan(VersionInfo.version())) {
+            throw new IOException("This update is not newer than the installed version (downgrade rejected)");
+        }
+        UpdateSignature.Result signature = UpdateSignature.verify(info);
+        if (!signature.verified()) {
+            throw new IOException(signature.message());
+        }
         UpdateInstaller.prepare(info, packageFile);
+    }
+
+    public UpdateSignature.Result signature(UpdateInfo info) {
+        UpdateInfo cachedInfo = available;
+        UpdateSignature.Result cached = availableSignature;
+        if (info != null && info == cachedInfo && cached != null) {
+            return cached;
+        }
+        return UpdateSignature.verify(info);
     }
 
     public void snooze(UpdateInfo info) {

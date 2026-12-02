@@ -54,6 +54,13 @@ public final class UpdateInstaller {
         if (info == null || info.updateAsset() == null) {
             throw new IOException("Release metadata does not contain an update package");
         }
+        UpdateSignature.Result signature = UpdateSignature.verify(info);
+        if (!signature.verified()) {
+            throw new IOException(signature.message());
+        }
+        if (!VersionInfo.isNewer(info.version(), VersionInfo.version())) {
+            throw new IOException("This update is not newer than the installed version (downgrade rejected)");
+        }
         UpdateVerifier.verify(packageFile, info.updateAsset().sha256());
         UpdateVerifier.validateArchive(packageFile);
         Path installDir = installationDirectory();

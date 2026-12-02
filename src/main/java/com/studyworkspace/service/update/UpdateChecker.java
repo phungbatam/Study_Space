@@ -55,14 +55,30 @@ public final class UpdateChecker {
         connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
         connection.setReadTimeout(READ_TIMEOUT_MS);
         connection.setInstanceFollowRedirects(true);
+        connection.setUseCaches(false);
         connection.setRequestMethod("GET");
         connection.setRequestProperty("Accept", "application/vnd.github+json");
+        connection.setRequestProperty("X-GitHub-Api-Version", "2022-11-28");
         connection.setRequestProperty("User-Agent", "StudySpace-Updater/" + VersionInfo.version());
         try {
             int status = connection.getResponseCode();
             String remaining = connection.getHeaderField("X-RateLimit-Remaining");
-            if ((status == 403 || status == 429) && (remaining == null || "0".equals(remaining.trim()))) {
-                throw new IOException("GitHub API rate limit exceeded. Please try again later.");
+            String reset = connection.getHeaderField("X-RateLimit-Reset");
+            if (status == 404) {
+                throw new IOException("No published releases were found for StudySpace.");
+            }
+            if (status == 401) {
+                throw new IOException("GitHub rejected the update request (HTTP 401).");
+            }
+            if (status == 403 || status == 429) {
+                if (remaining != null && "0".equals(remaining.trim())) {
+                    throw new IOException("GitHub API rate limit exceeded" + resetHint(reset)
+                            + ". Please try again later.");
+                }
+                throw new IOException("GitHub denied the update request (HTTP " + status + "). Please try again later.");
+            }
+            if (status >= 500) {
+                throw new IOException("GitHub is temporarily unavailable (HTTP " + status + "). Please try again later.");
             }
             if (status < 200 || status >= 300) {
                 throw new IOException("GitHub releases API returned HTTP " + status);
@@ -72,6 +88,20 @@ public final class UpdateChecker {
             }
         } finally {
             connection.disconnect();
+        }
+    }
+
+    private static String resetHint(String resetHeader) {
+        if (resetHeader == null || !resetHeader.trim().matches("\\d+")) {
+            return "";
+        }
+        try {
+            long epochSeconds = Long.parseLong(resetHeader.trim());
+            java.time.Instant reset = java.time.Instant.ofEpochSecond(epochSeconds);
+            return " (resets at " + reset.atZone(java.time.ZoneId.systemDefault())
+                    .format(java.time.format.DateTimeFormatter.ofPattern("HH:mm")) + ")";
+        } catch (RuntimeException e) {
+            return "";
         }
     }
 }

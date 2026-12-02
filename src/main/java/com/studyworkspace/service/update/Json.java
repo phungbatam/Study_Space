@@ -57,6 +57,32 @@ public final class Json {
         return Boolean.parseBoolean(String.valueOf(value));
     }
 
+    public static String quote(String value) {
+        StringBuilder result = new StringBuilder("\"");
+        if (value != null) {
+            for (int i = 0; i < value.length(); i++) {
+                char current = value.charAt(i);
+                switch (current) {
+                    case '"': result.append("\\\""); break;
+                    case '\\': result.append("\\\\"); break;
+                    case '\n': result.append("\\n"); break;
+                    case '\r': result.append("\\r"); break;
+                    case '\t': result.append("\\t"); break;
+                    case '\b': result.append("\\b"); break;
+                    case '\f': result.append("\\f"); break;
+                    default:
+                        if (current < 0x20) {
+                            result.append(String.format(java.util.Locale.ROOT, "\\u%04x", (int) current));
+                        } else {
+                            result.append(current);
+                        }
+                        break;
+                }
+            }
+        }
+        return result.append('"').toString();
+    }
+
     private static final class Parser {
         private final String text;
         private int index;

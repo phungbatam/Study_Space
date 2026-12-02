@@ -18,7 +18,29 @@ public final class UpdateDownloader {
         void update(long downloaded, long total);
     }
 
+    interface Source {
+        long length() throws IOException;
+        InputStream open() throws IOException;
+        void close();
+    }
+
+    interface Opener {
+        Source open(String url) throws IOException;
+    }
+
+    private final Opener opener;
     private volatile boolean cancelled;
+
+    public UpdateDownloader() {
+        this(UpdateDownloader::openHttps);
+    }
+
+    UpdateDownloader(Opener opener) {
+        if (opener == null) {
+            throw new IllegalArgumentException("Opener is required");
+        }
+        this.opener = opener;
+    }
 
     public void cancel() {
         cancelled = true;
@@ -40,24 +62,15 @@ public final class UpdateDownloader {
         String fileName = asset.name().replaceAll("[^A-Za-z0-9._-]", "_");
         Path finalPath = targetDir.resolve(fileName);
         Path partial = targetDir.resolve(fileName + ".part");
-        HttpURLConnection connection = (HttpURLConnection) java.net.URI.create(asset.url()).toURL().openConnection();
-        connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
-        connection.setReadTimeout(READ_TIMEOUT_MS);
-        connection.setInstanceFollowRedirects(true);
-        connection.setRequestMethod("GET");
-        connection.setRequestProperty("User-Agent", "StudySpace-Updater/" + VersionInfo.version());
+        Source source = opener.open(asset.url());
         try {
-            int status = connection.getResponseCode();
-            if (status < 200 || status >= 300) {
-                throw new IOException("Update download returned HTTP " + status);
-            }
-            long remoteLength = connection.getContentLengthLong();
+            long remoteLength = source.length();
             if (remoteLength > 0 && Math.abs(remoteLength - asset.size()) > Math.max(1024L, asset.size() / 20L)) {
                 throw new IOException("Update download size does not match release metadata");
             }
             long total = remoteLength > 0 ? remoteLength : asset.size();
             long downloaded = 0;
-            try (InputStream input = connection.getInputStream();
+            try (InputStream input = source.open();
                  OutputStream output = Files.newOutputStream(partial)) {
                 byte[] buffer = new byte[BUFFER_SIZE];
                 int read;
@@ -86,8 +99,44 @@ public final class UpdateDownloader {
             }
             throw e;
         } finally {
-            connection.disconnect();
+            source.close();
         }
+    }
+
+    static Source openHttps(String url) throws IOException {
+        UpdateUrls.requireTrusted(url);
+        final HttpURLConnection connection = (HttpURLConnection) java.net.URI.create(url).toURL().openConnection();
+        connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
+        connection.setReadTimeout(READ_TIMEOUT_MS);
+        connection.setInstanceFollowRedirects(true);
+        connection.setUseCaches(false);
+        connection.setRequestMethod("GET");
+        connection.setRequestProperty("User-Agent", "StudySpace-Updater/" + VersionInfo.version());
+        try {
+            int status = connection.getResponseCode();
+            if (status < 200 || status >= 300) {
+                throw new IOException("Update download returned HTTP " + status);
+            }
+        } catch (IOException e) {
+            connection.disconnect();
+            throw e;
+        }
+        return new Source() {
+            @Override
+            public long length() {
+                return connection.getContentLengthLong();
+            }
+
+            @Override
+            public InputStream open() throws IOException {
+                return connection.getInputStream();
+            }
+
+            @Override
+            public void close() {
+                connection.disconnect();
+            }
+        };
     }
 
     private static void report(Progress progress, long downloaded, long total) {

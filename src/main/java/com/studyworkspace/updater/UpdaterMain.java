@@ -94,12 +94,13 @@ public final class UpdaterMain {
             Files.createDirectories(backup);
             backupApplication(installDir, backup, logFile);
             replaceFiles(staging, installDir, replaced, logFile);
+            verifyInstallation(installDir);
             result = new Result(true, "Update installed", backup);
             log(logFile, "Update installed successfully");
         } catch (Exception e) {
             String message = e.getMessage() == null ? "Update failed" : e.getMessage();
             log(logFile, "Update failed: " + message);
-            rollback(replaced, backup, logFile);
+            rollback(replaced, installDir, backup, logFile);
             result = new Result(false, message, backup);
         } finally {
             deleteTree(staging);
@@ -248,15 +249,16 @@ public final class UpdaterMain {
                 + (failure == null ? "unknown error" : failure.getMessage()));
     }
 
-    private static void rollback(List<Path> replaced, Path backup, Path logFile) {
-        for (Path target : replaced) {
-            Path relative = target.getFileSystem().getPath(target.getFileName().toString());
-            Path source;
-            if (target.getParent() != null && "app".equals(target.getParent().getFileName().toString())) {
-                source = backup.resolve("app").resolve(relative);
-            } else {
-                source = backup.resolve(relative);
+    private static void rollback(List<Path> replaced, Path installDir, Path backup, Path logFile) {
+        for (int index = replaced.size() - 1; index >= 0; index--) {
+            Path target = replaced.get(index);
+            Path relative;
+            try {
+                relative = installDir.relativize(target);
+            } catch (IllegalArgumentException e) {
+                relative = target.getFileName();
             }
+            Path source = backup.resolve(relative);
             try {
                 if (Files.isRegularFile(source)) {
                     replaceOne(source, target, logFile);
@@ -264,6 +266,17 @@ public final class UpdaterMain {
             } catch (IOException e) {
                 log(logFile, "Rollback failed for " + target + ": " + e.getMessage());
             }
+        }
+    }
+
+    private static void verifyInstallation(Path installDir) throws IOException {
+        Path executable = installDir.resolve("StudySpace.exe");
+        Path applicationJar = installDir.resolve("app").resolve("study-manager.jar");
+        if (!Files.isRegularFile(executable) || Files.size(executable) < 1024L) {
+            throw new IOException("Installed application launcher is missing or corrupt");
+        }
+        if (!Files.isRegularFile(applicationJar) || Files.size(applicationJar) < 1024L) {
+            throw new IOException("Installed application jar is missing or corrupt");
         }
     }
 

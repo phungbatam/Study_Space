@@ -21,6 +21,7 @@
         <studyspace.install.type>portable</studyspace.install.type>
         <flatlaf.version>3.4.1</flatlaf.version>
         <sqlite.version>3.45.3.0</sqlite.version>
+        <eddsa.version>0.3.0</eddsa.version>
         <junit.version>5.10.2</junit.version>
     </properties>
 
@@ -39,6 +40,11 @@
             <groupId>org.xerial</groupId>
             <artifactId>sqlite-jdbc</artifactId>
             <version>${sqlite.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>net.i2p.crypto</groupId>
+            <artifactId>eddsa</artifactId>
+            <version>${eddsa.version}</version>
         </dependency>
         <dependency>
             <groupId>org.junit.jupiter</groupId>

@@ -11,15 +11,25 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.SecureRandom;
+import java.util.Base64;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import com.studyworkspace.service.update.UpdateChecker;
 import com.studyworkspace.service.update.UpdateInfo;
+import com.studyworkspace.service.update.UpdateSignature;
 import com.studyworkspace.service.update.UpdateUrls;
 import com.studyworkspace.service.update.UpdateVerifier;
 import com.studyworkspace.service.update.VersionInfo;
+import com.studyworkspace.tools.ReleaseSigner;
+
+import net.i2p.crypto.eddsa.EdDSAPrivateKey;
+import net.i2p.crypto.eddsa.spec.EdDSANamedCurveTable;
+import net.i2p.crypto.eddsa.spec.EdDSAPrivateKeySpec;
 
 class UpdateSystemTest {
     private static final String SHA_256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
@@ -101,5 +111,122 @@ class UpdateSystemTest {
         assertEquals(64, actual.length());
         assertDoesNotThrow(() -> UpdateVerifier.verify(file, actual));
         assertThrows(IOException.class, () -> UpdateVerifier.verify(file, SHA_256));
+    }
+
+    @Test
+    void betaChannelSelectsPrereleaseWhileStableSkipsIt() throws IOException {
+        String json = "["
+                + "{\"tag_name\":\"v4.2.0-beta.1\",\"draft\":false,\"prerelease\":true,\"assets\":[]},"
+                + "{\"tag_name\":\"v4.1.0\",\"draft\":false,\"prerelease\":false,\"assets\":[]}]";
+        UpdateInfo beta = UpdateInfo.fromReleaseJson(json, true);
+        assertNotNull(beta);
+        assertEquals("4.2.0-beta.1", beta.version());
+        assertEquals("Beta", beta.channel());
+        UpdateInfo stable = UpdateInfo.fromReleaseJson(json, false);
+        assertNotNull(stable);
+        assertEquals("4.1.0", stable.version());
+        assertEquals("Stable", stable.channel());
+    }
+
+    @Test
+    void checkerPropagatesHttpAndNetworkErrors() {
+        UpdateChecker notFound = new UpdateChecker(url -> {
+            throw new IOException("No published releases were found for StudySpace.");
+        });
+        IOException error = assertThrows(IOException.class, () -> notFound.check(false));
+        assertTrue(error.getMessage().contains("404") || error.getMessage().contains("published"));
+
+        UpdateChecker rateLimited = new UpdateChecker(url -> {
+            throw new IOException("GitHub API rate limit exceeded. Please try again later.");
+        });
+        IOException limited = assertThrows(IOException.class, () -> rateLimited.check(true));
+        assertTrue(limited.getMessage().toLowerCase().contains("rate limit"));
+    }
+
+    @Test
+    void invalidJsonIsRejected() {
+        assertThrows(IllegalArgumentException.class, () -> UpdateInfo.fromLatestJson("{not-json"));
+        assertThrows(IllegalArgumentException.class, () -> UpdateInfo.fromReleaseJson("{\"tag_name\":", false));
+    }
+
+    @Test
+    void archiveValidationRejectsAbsoluteAndUserDataPaths() {
+        assertThrows(IOException.class, () -> UpdateVerifier.validateEntryName("/etc/passwd"));
+        assertThrows(IOException.class, () -> UpdateVerifier.validateEntryName("C:\\Windows\\evil.dll"));
+        assertThrows(IOException.class, () -> UpdateVerifier.validateEntryName("app/app.properties"));
+        assertThrows(IOException.class, () -> UpdateVerifier.validateEntryName("backup/studyspace.db"));
+        assertThrows(IOException.class, () -> UpdateVerifier.validateEntryName("   "));
+    }
+
+    @Test
+    void invalidArchiveIsRejected(@TempDir Path directory) throws IOException {
+        Path empty = directory.resolve("empty.zip");
+        try (ZipOutputStream ignored = new ZipOutputStream(Files.newOutputStream(empty))) {
+        }
+        assertThrows(IOException.class, () -> UpdateVerifier.validateArchive(empty));
+
+        Path traversal = directory.resolve("traversal.zip");
+        try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(traversal))) {
+            zip.putNextEntry(new ZipEntry("../escape.txt"));
+            zip.write("bad".getBytes(StandardCharsets.UTF_8));
+            zip.closeEntry();
+        }
+        assertThrows(IOException.class, () -> UpdateVerifier.validateArchive(traversal));
+    }
+
+    @Test
+    void ed25519SignatureIsVerifiedAndTamperingIsRejected(@TempDir Path directory) throws Exception {
+        EdDSANamedCurveSpecHolder keys = new EdDSANamedCurveSpecHolder();
+        String keyId = "test-release-key";
+        Path manifest = directory.resolve("latest.json");
+        Files.write(manifest, unsignedManifest("4.1.0", "Improvements").getBytes(StandardCharsets.UTF_8));
+
+        ReleaseSigner.signManifest(manifest, keyId, keys.privateKeyBase64);
+        String signedText = new String(Files.readAllBytes(manifest), StandardCharsets.UTF_8);
+        UpdateInfo signed = UpdateInfo.fromLatestJson(signedText);
+        assertTrue(signed.hasSignature());
+        assertEquals(keyId, signed.signatureKeyId());
+        assertTrue(UpdateSignature.verify(signed, keyId, keys.publicKeyBase64).verified());
+        assertEquals(UpdateSignature.State.VERIFIED,
+                UpdateSignature.verify(signed, keyId, keys.publicKeyBase64).state());
+
+        UpdateInfo tampered = UpdateInfo.fromLatestJson(
+                new String(signedText.replace("Improvements", "Tampered notes").getBytes(StandardCharsets.UTF_8),
+                        StandardCharsets.UTF_8));
+        assertFalse(UpdateSignature.verify(tampered, keyId, keys.publicKeyBase64).verified());
+
+        assertFalse(UpdateSignature.verify(signed, "unknown-key", keys.publicKeyBase64).verified());
+        assertEquals(UpdateSignature.State.NOT_CONFIGURED,
+                UpdateSignature.verify(signed, "", "").state());
+        assertEquals(UpdateSignature.State.UNVERIFIED,
+                UpdateSignature.verify(UpdateInfo.fromLatestJson(unsignedManifest("4.1.0", "Notes")),
+                        keyId, keys.publicKeyBase64).state());
+    }
+
+    private static String unsignedManifest(String version, String notes) {
+        return "{"
+                + "\"version\":\"" + version + "\",\"tag\":\"v" + version + "\","
+                + "\"notes\":\"" + notes + "\",\"channel\":\"Stable\","
+                + "\"publishedAt\":\"2026-12-01T12:00:00Z\","
+                + "\"htmlUrl\":\"https://github.com/phungbatam/Study_Space/releases/tag/v" + version + "\","
+                + "\"prerelease\":false,"
+                + "\"assets\":[{\"name\":\"StudySpace-Update.zip\","
+                + "\"url\":\"https://github.com/phungbatam/Study_Space/releases/download/v" + version
+                + "/StudySpace-Update.zip\","
+                + "\"size\":1024,\"sha256\":\"" + SHA_256 + "\"}]}";
+    }
+
+    private static final class EdDSANamedCurveSpecHolder {
+        private final String privateKeyBase64;
+        private final String publicKeyBase64;
+
+        private EdDSANamedCurveSpecHolder() {
+            byte[] seed = new byte[32];
+            new SecureRandom().nextBytes(seed);
+            EdDSAPrivateKey key = new EdDSAPrivateKey(new EdDSAPrivateKeySpec(seed,
+                    EdDSANamedCurveTable.getByName("Ed25519")));
+            this.privateKeyBase64 = Base64.getEncoder().encodeToString(seed);
+            this.publicKeyBase64 = Base64.getEncoder().encodeToString(key.getAbyte());
+        }
     }
 }

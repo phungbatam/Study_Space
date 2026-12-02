@@ -30,6 +30,7 @@ import com.studyworkspace.service.update.UpdateDownloader;
 import com.studyworkspace.service.update.UpdateInfo;
 import com.studyworkspace.service.update.UpdateInstaller;
 import com.studyworkspace.service.update.UpdateManager;
+import com.studyworkspace.service.update.UpdateSignature;
 import com.studyworkspace.service.update.VersionInfo;
 import com.studyworkspace.view.MainFrame;
 import com.studyworkspace.view.components.Icons;
@@ -91,8 +92,10 @@ public final class UpdateDialog extends JDialog {
         addRow(details, row++, "Current version", VersionInfo.display());
         addRow(details, row++, "New version", VersionInfo.display(info.version()));
         addRow(details, row++, "Channel", info.channel());
+        addRow(details, row++, "Release date", formatDate(info.publishedAt()));
         addRow(details, row++, "Download size", info.updateAsset() == null
                 ? "Unavailable" : UpdateManager.formatSize(info.updateAsset().size()));
+        addRow(details, row++, "Signature", UpdateSignature.statusLabel(manager.signature(info)));
         card.add(details, BorderLayout.NORTH);
 
         JTextArea notes = new JTextArea(info.notes().isEmpty() ? "No release notes were provided." : info.notes());
@@ -127,6 +130,12 @@ public final class UpdateDialog extends JDialog {
             status.setText(UpdateInstaller.supported()
                     ? "Release metadata does not contain a verified update package."
                     : "In-place updates are available in the installed version only.");
+        } else {
+            UpdateSignature.Result signature = manager.signature(info);
+            if (!signature.verified()) {
+                updateButton.setEnabled(false);
+                status.setText(signature.message());
+            }
         }
         laterButton.addActionListener(e -> {
             manager.snooze(info);
@@ -134,6 +143,19 @@ public final class UpdateDialog extends JDialog {
         });
         updateButton.addActionListener(e -> beginDownload());
         return root;
+    }
+
+    private static String formatDate(String publishedAt) {
+        if (publishedAt == null || publishedAt.trim().isEmpty()) {
+            return "Unknown";
+        }
+        try {
+            return java.time.Instant.parse(publishedAt.trim())
+                    .atZone(java.time.ZoneId.systemDefault())
+                    .format(java.time.format.DateTimeFormatter.ofPattern("dd MMM yyyy"));
+        } catch (RuntimeException e) {
+            return publishedAt.trim();
+        }
     }
 
     private void addRow(JPanel panel, int row, String label, String value) {

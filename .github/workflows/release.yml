@@ -11,6 +11,9 @@ permissions:
 jobs:
   release:
     runs-on: windows-latest
+    env:
+      STUDYSPACE_UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+      STUDYSPACE_UPDATE_KEY_ID: ${{ vars.UPDATE_SIGNING_KEY_ID }}
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -51,6 +54,16 @@ jobs:
           APP_BUILD_NUMBER: ${{ github.run_number }}
           APP_GIT_COMMIT: ${{ github.sha }}
         run: call build-installer.bat
+
+      - name: Sign update metadata
+        if: env.STUDYSPACE_UPDATE_SIGNING_KEY != ''
+        shell: pwsh
+        run: ./scripts/sign-release.ps1 -Manifest dist/latest.json
+
+      - name: Warn about unsigned release
+        if: env.STUDYSPACE_UPDATE_SIGNING_KEY == ''
+        shell: pwsh
+        run: Write-Warning 'UPDATE_SIGNING_KEY is not configured; the update manifest is unsigned and in-app updates will be rejected.'
 
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v2

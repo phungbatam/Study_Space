@@ -75,12 +75,14 @@ D:\Tamination\src\main\java\com\studyworkspace\service\update\UpdateInfo.java
 D:\Tamination\src\main\java\com\studyworkspace\service\update\UpdateInstaller.java
 D:\Tamination\src\main\java\com\studyworkspace\service\update\UpdateManager.java
 D:\Tamination\src\main\java\com\studyworkspace\service\update\UpdateSettings.java
+D:\Tamination\src\main\java\com\studyworkspace\service\update\UpdateSignature.java
 D:\Tamination\src\main\java\com\studyworkspace\service\update\UpdateUrls.java
 D:\Tamination\src\main\java\com\studyworkspace\service\update\UpdateVerifier.java
 D:\Tamination\src\main\java\com\studyworkspace\service\update\VersionInfo.java
 D:\Tamination\src\main\java\com\studyworkspace\service\ValidationException.java
 D:\Tamination\src\main\java\com\studyworkspace\service\YouTubeAudioPlayer.java
 D:\Tamination\src\main\java\com\studyworkspace\service\YouTubeSearchService.java
+D:\Tamination\src\main\java\com\studyworkspace\tools\ReleaseSigner.java
 D:\Tamination\src\main\java\com\studyworkspace\updater\UpdaterMain.java
 D:\Tamination\src\main\java\com\studyworkspace\utils\DateUtils.java
 D:\Tamination\src\main\java\com\studyworkspace\utils\FileUtils.java

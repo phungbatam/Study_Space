@@ -42,6 +42,7 @@ import javax.swing.JFileChooser;
 import javax.swing.JLabel;
 import javax.swing.JList;
 import javax.swing.JPanel;
+import javax.swing.JProgressBar;
 import javax.swing.JRadioButton;
 import javax.swing.JScrollPane;
 import javax.swing.JSpinner;
@@ -69,6 +70,7 @@ import com.studyworkspace.service.SecurityService;
 import com.studyworkspace.service.update.UpdateInfo;
 import com.studyworkspace.service.update.UpdateInstaller;
 import com.studyworkspace.service.update.UpdateManager;
+import com.studyworkspace.service.update.UpdateSignature;
 import com.studyworkspace.service.update.VersionInfo;
 import com.studyworkspace.utils.FileUtils;
 import com.studyworkspace.view.MainFrame;
@@ -82,6 +84,8 @@ import com.studyworkspace.view.dialogs.UpdateDialog;
 
 public class SettingsPanel extends JPanel implements Refreshable {
     private static final DateTimeFormatter BACKUP_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
+            .withZone(ZoneId.systemDefault());
+    private static final DateTimeFormatter RELEASE_DATE = DateTimeFormatter.ofPattern("dd MMM yyyy")
             .withZone(ZoneId.systemDefault());
 
     private final AppContext context;
@@ -151,9 +155,17 @@ public class SettingsPanel extends JPanel implements Refreshable {
     private final JLabel updateBuildDateValue = valueLabel();
     private final JLabel updateChannelValue = valueLabel();
     private final JLabel updateLastCheckValue = valueLabel();
+    private final JLabel updateLatestValue = valueLabel();
+    private final JLabel updateReleaseDateValue = valueLabel();
+    private final JLabel updateSignatureValue = valueLabel();
+    private final JLabel updateStatusValue = valueLabel();
+    private final JTextArea updateNotesValue = new JTextArea("Check for updates to see release notes.");
+    private final JProgressBar updateProgress = new JProgressBar(0, 100);
     private final JCheckBox autoUpdateCheck = new JCheckBox("Automatically check for updates");
     private final JCheckBox betaUpdates = new JCheckBox("Beta update channel");
     private final JButton checkUpdatesButton = Ui.primary("Check for updates", Icons.get("search", 16, Color.WHITE));
+    private final JButton downloadUpdateButton = Ui.ghost("Download update", Icons.get("download", 16));
+    private UpdateInfo pendingUpdate;
 
     private boolean refreshing;
     private boolean appearanceInitialized;
@@ -540,13 +552,42 @@ public class SettingsPanel extends JPanel implements Refreshable {
         JPanel body = sectionBody(card);
         int row = 0;
         addStatRow(body, row++, "Current version", updateVersionValue);
+        addStatRow(body, row++, "Latest version", updateLatestValue);
+        addStatRow(body, row++, "Update channel", updateChannelValue);
+        addStatRow(body, row++, "Release date", updateReleaseDateValue);
+        addStatRow(body, row++, "Last checked", updateLastCheckValue);
+        addStatRow(body, row++, "Signature", updateSignatureValue);
         addStatRow(body, row++, "Build number", updateBuildValue);
         addStatRow(body, row++, "Build date", updateBuildDateValue);
-        addStatRow(body, row++, "Update channel", updateChannelValue);
-        addStatRow(body, row++, "Last checked", updateLastCheckValue);
+
+        updateNotesValue.setEditable(false);
+        updateNotesValue.setLineWrap(true);
+        updateNotesValue.setWrapStyleWord(true);
+        updateNotesValue.setRows(3);
+        updateNotesValue.setBackground(ThemeManager.cardBackground());
+        updateNotesValue.setForeground(ThemeManager.text());
+        updateNotesValue.setBorder(new EmptyBorder(8, 10, 8, 10));
+        JScrollPane notesScroll = new JScrollPane(updateNotesValue);
+        notesScroll.setBorder(BorderFactory.createLineBorder(ThemeManager.border(), 1));
+        notesScroll.setPreferredSize(new Dimension(480, 96));
+        addFullWidthRow(body, row++, notesScroll);
+
         addFormRow(body, row++, "", autoUpdateCheck);
         addFormRow(body, row++, "", betaUpdates);
-        addFullWidthRow(body, row++, checkUpdatesButton);
+
+        JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
+        actions.setOpaque(false);
+        actions.add(checkUpdatesButton);
+        actions.add(downloadUpdateButton);
+        addFullWidthRow(body, row++, actions);
+
+        updateProgress.setStringPainted(true);
+        updateProgress.setValue(0);
+        updateProgress.setVisible(false);
+        updateStatusValue.setText(" ");
+        addFullWidthRow(body, row++, updateProgress);
+        addFullWidthRow(body, row++, updateStatusValue);
+
         autoUpdateCheck.addActionListener(e -> {
             if (!refreshing) {
                 context.getUpdateManager().settings().setAutoCheck(autoUpdateCheck.isSelected());
@@ -558,9 +599,12 @@ public class SettingsPanel extends JPanel implements Refreshable {
             if (!refreshing) {
                 context.getUpdateManager().settings().setBeta(betaUpdates.isSelected());
                 frame.showNotification("Update channel: " + (betaUpdates.isSelected() ? "Beta" : "Stable"), false);
+                pendingUpdate = null;
+                loadUpdateSettings();
             }
         });
         checkUpdatesButton.addActionListener(e -> checkForUpdates());
+        downloadUpdateButton.addActionListener(e -> downloadUpdate());
         return card;
     }
 
@@ -569,13 +613,34 @@ public class SettingsPanel extends JPanel implements Refreshable {
         updateVersionValue.setText(VersionInfo.display());
         updateBuildValue.setText(VersionInfo.buildNumber());
         updateBuildDateValue.setText(VersionInfo.buildDate());
-        updateChannelValue.setText(VersionInfo.channel());
+        updateChannelValue.setText(manager.settings().beta() ? "Beta" : "Stable");
         long checked = manager.settings().lastCheck();
         updateLastCheckValue.setText(checked <= 0 ? "Not checked"
                 : java.time.Instant.ofEpochMilli(checked).atZone(ZoneId.systemDefault())
                         .format(BACKUP_TIME));
         autoUpdateCheck.setSelected(manager.settings().autoCheck());
         betaUpdates.setSelected(manager.settings().beta());
+
+        UpdateInfo available = pendingUpdate != null ? pendingUpdate : manager.available();
+        if (available != null) {
+            pendingUpdate = available;
+            updateLatestValue.setText(VersionInfo.display(available.version()));
+            updateReleaseDateValue.setText(formatReleaseDate(available.publishedAt()));
+            UpdateSignature.Result signature = manager.signature(available);
+            updateSignatureValue.setText(UpdateSignature.statusLabel(signature));
+            updateNotesValue.setText(available.notes().isEmpty() ? "No release notes were provided." : available.notes());
+            updateNotesValue.setCaretPosition(0);
+            boolean canDownload = available.hasUpdatePackage() && signature.verified() && !manager.busy();
+            downloadUpdateButton.setEnabled(canDownload);
+            if (!signature.verified() && !manager.busy()) {
+                updateStatusValue.setText(signature.message());
+            }
+        } else {
+            updateLatestValue.setText("Not checked");
+            updateReleaseDateValue.setText("-");
+            updateSignatureValue.setText("-");
+            downloadUpdateButton.setEnabled(false);
+        }
         checkUpdatesButton.setEnabled(!manager.busy());
     }
 
@@ -587,18 +652,94 @@ public class SettingsPanel extends JPanel implements Refreshable {
             checkUpdatesButton.setEnabled(true);
             if (error != null) {
                 frame.showNotification(error, true);
+                updateStatusValue.setText(error);
                 return;
             }
             if (info == null) {
+                pendingUpdate = null;
                 frame.showNotification("You are already on the latest version.", false);
+                updateStatusValue.setText("You are already on the latest version.");
+                loadUpdateSettings();
                 return;
             }
+            pendingUpdate = info;
+            loadUpdateSettings();
             if (info.version().equals(manager.settings().snoozedVersion())) {
                 frame.showNotification("Update to " + info.version() + " postponed.", false);
                 return;
             }
             UpdateDialog.open(frame, manager, info);
         });
+    }
+
+    private void downloadUpdate() {
+        final UpdateManager manager = context.getUpdateManager();
+        final UpdateInfo info = pendingUpdate != null ? pendingUpdate : manager.available();
+        if (info == null) {
+            return;
+        }
+        checkUpdatesButton.setEnabled(false);
+        downloadUpdateButton.setEnabled(false);
+        updateProgress.setVisible(true);
+        updateProgress.setIndeterminate(true);
+        updateStatusValue.setText("Downloading update package...");
+        manager.downloadAsync(info, (downloaded, total) -> SwingUtilities.invokeLater(() -> {
+            updateProgress.setIndeterminate(false);
+            int percent = total > 0 ? (int) Math.min(100, downloaded * 100L / total) : 0;
+            updateProgress.setValue(percent);
+            updateProgress.setString(UpdateManager.formatSize(downloaded) + " / "
+                    + UpdateManager.formatSize(total));
+        }), (file, error) -> {
+            updateProgress.setIndeterminate(false);
+            checkUpdatesButton.setEnabled(true);
+            if (error != null) {
+                updateProgress.setVisible(false);
+                updateProgress.setValue(0);
+                updateStatusValue.setText(error);
+                downloadUpdateButton.setEnabled(true);
+                frame.showNotification(error, true);
+                return;
+            }
+            updateProgress.setValue(100);
+            updateStatusValue.setText("Package downloaded and SHA-256 verified.");
+            installDownloaded(info, file);
+        });
+    }
+
+    private void installDownloaded(UpdateInfo info, Path file) {
+        boolean confirmed = Dialogs.confirm(this, "INSTALL UPDATE",
+                "Save your work and close StudySpace? The update will be installed automatically and the app will restart.");
+        if (!confirmed) {
+            updateStatusValue.setText("Update prepared. Use Download update to install it again.");
+            downloadUpdateButton.setEnabled(true);
+            checkUpdatesButton.setEnabled(true);
+            return;
+        }
+        try {
+            updateStatusValue.setText("Verifying signature and preparing installation...");
+            context.getUpdateManager().install(info, file);
+            frame.showNotification("Installing update " + info.version(), false);
+            AppConfig.save();
+            frame.dispose();
+            System.exit(0);
+        } catch (Exception e) {
+            String message = e.getMessage() == null ? "Unable to prepare the update." : e.getMessage();
+            updateStatusValue.setText(message);
+            downloadUpdateButton.setEnabled(true);
+            checkUpdatesButton.setEnabled(true);
+            Dialogs.error(this, message);
+        }
+    }
+
+    private static String formatReleaseDate(String publishedAt) {
+        if (publishedAt == null || publishedAt.trim().isEmpty()) {
+            return "Unknown";
+        }
+        try {
+            return RELEASE_DATE.format(Instant.parse(publishedAt.trim()));
+        } catch (RuntimeException e) {
+            return publishedAt.trim();
+        }
     }
 
     private void configureThemeOption(JRadioButton button, String icon) {

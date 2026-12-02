@@ -29,6 +29,7 @@ com\studyworkspace\repository\TaskRepository.class
 com\studyworkspace\service\update\Json$1.class
 com\studyworkspace\view\dialogs\QuickTaskDialog.class
 com\studyworkspace\view\dialogs\FolderRequest.class
+com\studyworkspace\service\update\UpdateSignature$Config.class
 com\studyworkspace\view\pages\CalendarPanel$Placement.class
 com\studyworkspace\view\dialogs\ScheduleOccurrenceDialog$Form.class
 com\studyworkspace\service\update\UpdateDownloader$Progress.class
@@ -61,6 +62,7 @@ com\studyworkspace\view\pages\FocusPanel.class
 com\studyworkspace\view\dialogs\FolderPickerDialog$Selection.class
 com\studyworkspace\service\MusicService$Repeat.class
 com\studyworkspace\view\dialogs\ScheduleDetailDialog$DetailDialog$1.class
+com\studyworkspace\tools\ReleaseSigner.class
 com\studyworkspace\view\pages\CalendarPanel$2.class
 com\studyworkspace\repository\DocumentRepository.class
 com\studyworkspace\view\pages\GoalsPanel$StatusRenderer.class
@@ -84,6 +86,7 @@ com\studyworkspace\view\dialogs\FolderPickerDialog$1.class
 com\studyworkspace\view\components\TagPicker.class
 com\studyworkspace\model\SubjectStats.class
 com\studyworkspace\view\components\Refreshable.class
+com\studyworkspace\service\update\UpdateSignature$Result.class
 com\studyworkspace\view\pages\SubjectsPanel$ColorRenderer.class
 com\studyworkspace\view\pages\InsightsPanel$Snapshot.class
 com\studyworkspace\view\pages\TasksPanel$StatusRenderer.class
@@ -189,9 +192,11 @@ com\studyworkspace\config\AppConfig.class
 com\studyworkspace\view\dialogs\ScheduleDetailDialog.class
 com\studyworkspace\service\update\UpdateUrls.class
 com\studyworkspace\view\dialogs\FolderPickerDialog$PickerDialog$2.class
+com\studyworkspace\service\update\UpdateDownloader$Opener.class
 com\studyworkspace\database\DbWork.class
 com\studyworkspace\i18n\Localization$LocalizingRenderer.class
 com\studyworkspace\view\pages\TasksPanel$DueRenderer.class
+com\studyworkspace\service\update\UpdateDownloader$1.class
 com\studyworkspace\view\pages\CalendarPanel$ChipList.class
 com\studyworkspace\view\pages\LibraryPanel$DateRenderer.class
 com\studyworkspace\view\dialogs\FormDialog$1.class
@@ -204,6 +209,7 @@ com\studyworkspace\view\pages\TasksPanel$5.class
 com\studyworkspace\view\pages\SubjectsPanel$SubjectTableModel.class
 com\studyworkspace\repository\SettingsRepository.class
 com\studyworkspace\service\GoalService.class
+com\studyworkspace\service\update\UpdateInfo$1.class
 com\studyworkspace\service\MusicService$Track.class
 com\studyworkspace\view\dialogs\TaskDetailDialog.class
 com\studyworkspace\model\PomodoroSession.class
@@ -212,6 +218,7 @@ com\studyworkspace\service\update\UpdateVerifier.class
 com\studyworkspace\i18n\Messages.class
 com\studyworkspace\view\pages\HomePanel$5.class
 com\studyworkspace\view\pages\SubjectsPanel$ColorRenderer$1.class
+com\studyworkspace\service\update\UpdateSignature$1.class
 com\studyworkspace\utils\FileUtils.class
 com\studyworkspace\view\dialogs\TaskDialog$1.class
 com\studyworkspace\view\pages\LibraryPanel$SizeRenderer.class
@@ -235,6 +242,7 @@ com\studyworkspace\service\update\Json$Parser.class
 com\studyworkspace\model\ReminderStatus.class
 com\studyworkspace\view\dialogs\SubjectMergeDialog$1.class
 com\studyworkspace\service\TagService.class
+com\studyworkspace\service\update\UpdateSignature.class
 com\studyworkspace\view\components\SegmentedControl$1.class
 com\studyworkspace\view\pages\LibraryPanel$3.class
 com\studyworkspace\view\MainFrame$1.class
@@ -249,6 +257,7 @@ com\studyworkspace\view\dialogs\QuickFindDialog$QuickFind.class
 com\studyworkspace\view\components\NavButton$1.class
 com\studyworkspace\model\Schedule.class
 com\studyworkspace\app\Main.class
+com\studyworkspace\service\update\UpdateDownloader$Source.class
 com\studyworkspace\view\pages\SubjectsPanel$2.class
 com\studyworkspace\database\DatabaseManager.class
 com\studyworkspace\view\pages\InsightsPanel$1.class
@@ -280,6 +289,7 @@ com\studyworkspace\view\dialogs\FolderDialog$FolderForm.class
 com\studyworkspace\view\dialogs\GoalDialog.class
 com\studyworkspace\model\Priority.class
 com\studyworkspace\view\components\ProgressStrip.class
+com\studyworkspace\service\update\UpdateSignature$State.class
 com\studyworkspace\service\update\UpdateManager.class
 com\studyworkspace\view\pages\SettingsPanel$10.class
 com\studyworkspace\view\pages\LibraryPanel$FormatRenderer.class
