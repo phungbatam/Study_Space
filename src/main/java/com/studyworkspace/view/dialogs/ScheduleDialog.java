@@ -22,6 +22,7 @@ import com.studyworkspace.model.RecurrenceType;
 import com.studyworkspace.model.Schedule;
 import com.studyworkspace.model.ScheduleStatus;
 import com.studyworkspace.model.Subject;
+import com.studyworkspace.model.TimetablePeriod;
 import com.studyworkspace.repository.SubjectRepository;
 import com.studyworkspace.view.components.Ui;
 
@@ -30,13 +31,18 @@ public final class ScheduleDialog {
     }
 
     public static Schedule open(Component parent, Schedule source, LocalDate initialDate) {
+        return open(parent, source, initialDate, null, Collections.<TimetablePeriod>emptyList());
+    }
+
+    public static Schedule open(Component parent, Schedule source, LocalDate initialDate,
+                                Integer timetableId, List<TimetablePeriod> periods) {
         List<Subject> subjects;
         try {
             subjects = new SubjectRepository().findAll();
         } catch (RuntimeException e) {
             subjects = Collections.emptyList();
         }
-        ScheduleForm form = new ScheduleForm(parent, source, initialDate);
+        ScheduleForm form = new ScheduleForm(parent, source, initialDate, timetableId, periods);
         form.initialize();
         form.populate(subjects);
         return form.showDialog() ? form.result : null;
@@ -45,9 +51,14 @@ public final class ScheduleDialog {
     private static final class ScheduleForm extends FormDialog {
         private final Schedule source;
         private final LocalDate initialDate;
+        private final Integer defaultTimetableId;
+        private final List<TimetablePeriod> periods;
         private Schedule result;
         private JTextField title;
         private JComboBox<DialogControls.Item> subject;
+        private JTextField room;
+        private JTextField teacher;
+        private JComboBox<PeriodOption> period;
         private JTextArea description;
         private JTextArea notes;
         private JSpinner startDate;
@@ -63,10 +74,14 @@ public final class ScheduleDialog {
         private JCheckBox hasRecurrenceEnd;
         private JSpinner recurrenceEnd;
 
-        private ScheduleForm(Component parent, Schedule source, LocalDate initialDate) {
-            super(parent, source == null ? "New schedule" : "Edit schedule", 560, 620);
+        private ScheduleForm(Component parent, Schedule source, LocalDate initialDate,
+                             Integer timetableId, List<TimetablePeriod> periods) {
+            super(parent, source == null ? "New schedule" : "Edit schedule", 580, 720);
             this.source = source;
             this.initialDate = initialDate;
+            this.defaultTimetableId = timetableId;
+            this.periods = periods == null
+                    ? Collections.<TimetablePeriod>emptyList() : new java.util.ArrayList<TimetablePeriod>(periods);
         }
 
         @Override protected JComponent buildContent() {
@@ -77,6 +92,15 @@ public final class ScheduleDialog {
             subject = new JComboBox<DialogControls.Item>();
             subject.addItem(new DialogControls.Item(null, "None"));
             form.addField("Subject", subject);
+
+            room = new JTextField();
+            teacher = new JTextField();
+            form.addField("Room", room);
+            form.addField("Teacher", teacher);
+
+            period = new JComboBox<PeriodOption>();
+            period.addActionListener((ActionEvent e) -> applyPeriodPreset());
+            form.addField("Period", period);
 
             description = DialogControls.area("", 3);
             form.addField("Description", Ui.scroll(description));
@@ -138,6 +162,7 @@ public final class ScheduleDialog {
                     subject.addItem(new DialogControls.Item(item.getId(), item.getName()));
                 }
             }
+            populatePeriods();
             hasRecurrenceEnd.setSelected(false);
             if (source == null) {
                 LocalDate date = initialDate == null ? LocalDate.now() : initialDate;
@@ -147,6 +172,8 @@ public final class ScheduleDialog {
             }
             title.setText(source.getTitle());
             DialogControls.selectId(subject, source.getSubjectId());
+            room.setText(source.getRoom());
+            teacher.setText(source.getTeacher());
             description.setText(source.getDescription());
             notes.setText(source.getNotes());
             DialogControls.setDateTime(startDate, startTime, source.getStart() == null
@@ -179,6 +206,38 @@ public final class ScheduleDialog {
             }
         }
 
+        private void populatePeriods() {
+            period.removeAllItems();
+            period.addItem(new PeriodOption(null));
+            for (TimetablePeriod item : periods) {
+                period.addItem(new PeriodOption(item));
+            }
+            period.setSelectedIndex(0);
+            if (source != null && source.getPeriodStart() != null) {
+                for (int i = 0; i < period.getItemCount(); i++) {
+                    PeriodOption option = period.getItemAt(i);
+                    if (option.period != null && option.period.getPosition() == source.getPeriodStart().intValue()) {
+                        period.setSelectedIndex(i);
+                        break;
+                    }
+                }
+            }
+        }
+
+        private void applyPeriodPreset() {
+            PeriodOption option = (PeriodOption) period.getSelectedItem();
+            if (option == null || option.period == null || option.period.getStartTime() == null) {
+                return;
+            }
+            DialogControls.setTime(startTime, option.period.getStartTime());
+            if (option.period.getEndTime() != null) {
+                DialogControls.setTime(endTime, option.period.getEndTime());
+            }
+            if (!DialogControls.dateValue(endDate).isAfter(DialogControls.dateValue(startDate))) {
+                DialogControls.setDate(endDate, DialogControls.dateValue(startDate));
+            }
+        }
+
         @Override protected boolean save() {
             String value = title.getText().trim();
             if (value.isEmpty()) {
@@ -200,6 +259,8 @@ public final class ScheduleDialog {
             }
             schedule.setTitle(value);
             schedule.setSubjectId(DialogControls.selectedId(subject));
+            schedule.setRoom(room.getText());
+            schedule.setTeacher(teacher.getText());
             schedule.setDescription(description.getText());
             schedule.setNotes(notes.getText());
             schedule.setStart(start);
@@ -220,8 +281,44 @@ public final class ScheduleDialog {
             }
             schedule.setCustomDays(days.toString());
             schedule.setRecurrenceEnd(hasRecurrenceEnd.isSelected() ? DialogControls.dateValue(recurrenceEnd) : null);
+            Integer timetableId = source != null && source.getTimetableId() != null
+                    ? source.getTimetableId() : defaultTimetableId;
+            schedule.setTimetableId(timetableId);
+            PeriodOption option = (PeriodOption) period.getSelectedItem();
+            if (!periods.isEmpty()) {
+                if (option != null && option.period != null) {
+                    schedule.setPeriodStart(option.period.getPosition());
+                    schedule.setPeriodEnd(option.period.getPosition());
+                } else {
+                    schedule.setPeriodStart(null);
+                    schedule.setPeriodEnd(null);
+                }
+            } else if (source != null) {
+                schedule.setPeriodStart(source.getPeriodStart());
+                schedule.setPeriodEnd(source.getPeriodEnd());
+            }
             result = schedule;
             return true;
+        }
+    }
+
+    private static final class PeriodOption {
+        private final TimetablePeriod period;
+
+        private PeriodOption(TimetablePeriod period) {
+            this.period = period;
+        }
+
+        @Override public String toString() {
+            if (period == null) {
+                return "Custom time";
+            }
+            String label = period.getLabel().isEmpty() ? "Period " + period.getPosition() : period.getLabel();
+            if (period.getStartTime() == null) {
+                return label;
+            }
+            return label + " · " + period.getStartTime() + (period.getEndTime() == null
+                    ? "" : " - " + period.getEndTime());
         }
     }
 }

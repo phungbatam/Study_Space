@@ -17,6 +17,7 @@ import javax.swing.SpinnerNumberModel;
 
 import com.studyworkspace.model.Priority;
 import com.studyworkspace.model.RecurrenceType;
+import com.studyworkspace.model.ReminderReference;
 import com.studyworkspace.model.Subject;
 import com.studyworkspace.model.Tag;
 import com.studyworkspace.model.Task;
@@ -28,6 +29,10 @@ import com.studyworkspace.view.components.TagPicker;
 import com.studyworkspace.view.components.Ui;
 
 public final class TaskDialog {
+    private static final String REMINDER_NONE = "None";
+    private static final String REMINDER_START = "Before start";
+    private static final String REMINDER_DEADLINE = "Before deadline";
+
     private TaskDialog() {
     }
 
@@ -38,7 +43,7 @@ public final class TaskDialog {
         } catch (RuntimeException e) {
             subjects = java.util.Collections.emptyList();
         }
-        TaskForm form = new TaskForm(parent, source, tags);
+        TaskForm form = new TaskForm(parent, source, tags, reminders);
         form.initialize();
         form.populate(subjects);
         return form.showDialog() ? form.result : null;
@@ -46,14 +51,21 @@ public final class TaskDialog {
 
     private static final class TaskForm extends FormDialog {
         private final Task source;
+        private final ReminderService reminders;
         private Task result;
         private JTextField title;
         private JComboBox<DialogControls.Item> subject;
         private JTextArea description;
         private JTextArea notes;
+        private JCheckBox hasPlan;
+        private JSpinner planDate;
+        private JCheckBox hasStart;
+        private JSpinner startTime;
         private JCheckBox hasDue;
         private JSpinner dueDate;
         private JSpinner dueTime;
+        private JComboBox<String> reminderMode;
+        private JSpinner reminderLead;
         private JComboBox<Priority> priority;
         private JComboBox<TaskStatus> status;
         private JComboBox<RecurrenceType> recurrence;
@@ -62,12 +74,11 @@ public final class TaskDialog {
         private JCheckBox hasRecurrenceEnd;
         private JSpinner recurrenceEnd;
         private TagPicker tagPicker;
-        private JCheckBox hasReminder;
-        private JSpinner reminderLead;
 
-        private TaskForm(Component parent, Task source, TagService tags) {
-            super(parent, source == null ? "New task" : "Edit task", 560, 820);
+        private TaskForm(Component parent, Task source, TagService tags, ReminderService reminders) {
+            super(parent, source == null ? "New task" : "Edit task", 580, 880);
             this.source = source;
+            this.reminders = reminders;
             this.tagPicker = new TagPicker(tags);
         }
 
@@ -80,13 +91,25 @@ public final class TaskDialog {
             subject.addItem(new DialogControls.Item(null, "None"));
             form.addField("Subject", subject);
 
-            description = DialogControls.area("", 4);
+            description = DialogControls.area("", 3);
             form.addField("Description", Ui.scroll(description));
 
-            hasDue = new JCheckBox("Has due date");
-            dueDate = DialogControls.dateSpinner(java.time.LocalDate.now().plusDays(1));
+            hasPlan = new JCheckBox("Planned");
+            planDate = DialogControls.dateSpinner(LocalDate.now());
+            form.addField("Plan date", DialogControls.row(hasPlan, planDate));
+
+            hasStart = new JCheckBox("Has start time");
+            startTime = DialogControls.timeSpinner(LocalTime.of(9, 0));
+            form.addField("Start time", DialogControls.row(hasStart, startTime));
+
+            hasDue = new JCheckBox("Has deadline");
+            dueDate = DialogControls.dateSpinner(LocalDate.now().plusDays(1));
             dueTime = DialogControls.timeSpinner(LocalTime.of(17, 0));
-            form.addField("Due", DialogControls.row(hasDue, dueDate, dueTime));
+            form.addField("Deadline", DialogControls.row(hasDue, dueDate, dueTime));
+
+            reminderMode = new JComboBox<String>(new String[] { REMINDER_NONE, REMINDER_START, REMINDER_DEADLINE });
+            reminderLead = new JSpinner(new SpinnerNumberModel(60, 0, 10080, 5));
+            form.addField("Reminder", DialogControls.row(reminderMode, reminderLead));
 
             priority = DialogControls.enumCombo(Priority.class, Priority.MEDIUM);
             status = DialogControls.enumCombo(TaskStatus.class, TaskStatus.NOT_STARTED);
@@ -118,14 +141,31 @@ public final class TaskDialog {
             recurrenceEnd = DialogControls.dateSpinner(LocalDate.now().plusMonths(1));
             form.addField("Recurrence end", DialogControls.row(hasRecurrenceEnd, recurrenceEnd));
 
-            hasReminder = new JCheckBox("Remind me before due");
-            reminderLead = new JSpinner(new SpinnerNumberModel(60, 1, 10080, 5));
-            form.addField("Reminder", DialogControls.row(hasReminder, reminderLead));
-
             form.addField("Tags", tagPicker);
 
             notes = DialogControls.area("", 4);
             form.addField("Notes", Ui.scroll(notes));
+
+            hasStart.addActionListener(e -> {
+                if (hasStart.isSelected() && !hasPlan.isSelected()) {
+                    hasPlan.setSelected(true);
+                }
+            });
+            hasPlan.addActionListener(e -> {
+                if (!hasPlan.isSelected()) {
+                    hasStart.setSelected(false);
+                }
+            });
+            reminderMode.addActionListener(e -> {
+                String mode = selectedReminderMode();
+                reminderLead.setEnabled(!REMINDER_NONE.equals(mode));
+                if (REMINDER_START.equals(mode) && !hasStart.isSelected()) {
+                    hasStart.setSelected(true);
+                    hasPlan.setSelected(true);
+                } else if (REMINDER_DEADLINE.equals(mode) && !hasDue.isSelected()) {
+                    hasDue.setSelected(true);
+                }
+            });
             return Ui.scroll(form);
         }
 
@@ -137,8 +177,15 @@ public final class TaskDialog {
                     subject.addItem(new DialogControls.Item(item.getId(), item.getName()));
                 }
             }
+            hasPlan.setSelected(false);
+            DialogControls.setDate(planDate, LocalDate.now());
+            hasStart.setSelected(false);
+            DialogControls.setTime(startTime, LocalTime.of(9, 0));
             hasDue.setSelected(false);
-            hasReminder.setSelected(false);
+            DialogControls.setDateTime(dueDate, dueTime, LocalDate.now().plusDays(1).atTime(17, 0));
+            reminderMode.setSelectedItem(REMINDER_NONE);
+            reminderLead.setValue(Integer.valueOf(defaultLead()));
+            reminderLead.setEnabled(false);
             recurrence.setSelectedItem(RecurrenceType.NONE);
             interval.setValue(Integer.valueOf(1));
             hasRecurrenceEnd.setSelected(false);
@@ -153,10 +200,19 @@ public final class TaskDialog {
             DialogControls.selectId(subject, source.getSubjectId());
             description.setText(source.getDescription());
             notes.setText(source.getNotes());
+            hasPlan.setSelected(source.getPlanDate() != null);
+            if (source.getPlanDate() != null) {
+                DialogControls.setDate(planDate, source.getPlanDate());
+            }
+            hasStart.setSelected(source.getStartAt() != null);
+            if (source.getStartAt() != null) {
+                DialogControls.setTime(startTime, source.getStartAt().toLocalTime());
+            }
             hasDue.setSelected(source.getDueAt() != null);
             if (source.getDueAt() != null) {
                 DialogControls.setDateTime(dueDate, dueTime, source.getDueAt());
             }
+            populateReminder(source);
             priority.setSelectedItem(source.getPriority());
             status.setSelectedItem(source.getStatus());
             recurrence.setSelectedItem(source.getRecurrence());
@@ -180,10 +236,42 @@ public final class TaskDialog {
                 DialogControls.setDate(recurrenceEnd, source.getRecurrenceEnd());
             }
             tagPicker.setSelected(source.getTags());
-            if (source.getRemindBeforeMinutes() != null && source.getRemindBeforeMinutes() > 0) {
-                hasReminder.setSelected(true);
-                reminderLead.setValue(source.getRemindBeforeMinutes());
+        }
+
+        private void populateReminder(Task task) {
+            Integer lead = task.getReminderLeadMinutes();
+            ReminderReference reference = task.getReminderReference();
+            if (lead == null && task.getRemindBeforeMinutes() != null && task.getDueAt() != null) {
+                lead = task.getRemindBeforeMinutes();
+                reference = ReminderReference.DEADLINE;
             }
+            if (lead == null) {
+                reminderMode.setSelectedItem(REMINDER_NONE);
+            } else if (reference == ReminderReference.START && task.getStartAt() != null) {
+                reminderMode.setSelectedItem(REMINDER_START);
+                reminderLead.setValue(lead);
+            } else if (task.getDueAt() != null) {
+                reminderMode.setSelectedItem(REMINDER_DEADLINE);
+                reminderLead.setValue(lead);
+            } else {
+                reminderMode.setSelectedItem(REMINDER_NONE);
+            }
+            reminderLead.setEnabled(!REMINDER_NONE.equals(selectedReminderMode()));
+        }
+
+        private int defaultLead() {
+            if (reminders != null) {
+                try {
+                    return reminders.leadMinutes();
+                } catch (RuntimeException ignored) {
+                }
+            }
+            return 60;
+        }
+
+        private String selectedReminderMode() {
+            Object value = reminderMode.getSelectedItem();
+            return value == null ? REMINDER_NONE : value.toString();
         }
 
         @Override protected boolean save() {
@@ -192,12 +280,39 @@ public final class TaskDialog {
                 Dialogs.error(this, "Please enter a title for the task.");
                 return false;
             }
+            LocalDate plan = hasPlan.isSelected() ? DialogControls.dateValue(planDate) : null;
+            LocalDateTime start = null;
+            if (hasStart.isSelected()) {
+                if (plan == null) {
+                    Dialogs.error(this, "Please choose a plan date for the start time.");
+                    return false;
+                }
+                start = plan.atTime(DialogControls.timeValue(startTime));
+            }
             LocalDateTime due = hasDue.isSelected() ? DialogControls.dateTimeValue(dueDate, dueTime) : null;
             LocalDate recurrenceEndValue = hasRecurrenceEnd.isSelected()
                     ? DialogControls.dateValue(recurrenceEnd) : null;
             if (due != null && recurrenceEndValue != null && recurrenceEndValue.isBefore(due.toLocalDate())) {
-                Dialogs.error(this, "Recurrence end date cannot be before the due date.");
+                Dialogs.error(this, "Recurrence end date cannot be before the deadline.");
                 return false;
+            }
+            String mode = selectedReminderMode();
+            Integer lead = null;
+            ReminderReference reference = ReminderReference.DEADLINE;
+            if (REMINDER_START.equals(mode)) {
+                if (start == null) {
+                    Dialogs.error(this, "Start reminders require a start time.");
+                    return false;
+                }
+                lead = (Integer) reminderLead.getValue();
+                reference = ReminderReference.START;
+            } else if (REMINDER_DEADLINE.equals(mode)) {
+                if (due == null) {
+                    Dialogs.error(this, "Deadline reminders require a deadline.");
+                    return false;
+                }
+                lead = (Integer) reminderLead.getValue();
+                reference = ReminderReference.DEADLINE;
             }
             Task task = new Task();
             if (source != null) {
@@ -211,7 +326,13 @@ public final class TaskDialog {
             task.setSubjectId(DialogControls.selectedId(subject));
             task.setDescription(description.getText());
             task.setNotes(notes.getText());
+            task.setPlanDate(plan);
+            task.setStartAt(start);
             task.setDueAt(due);
+            task.setReminderLeadMinutes(lead);
+            task.setReminderReference(reference);
+            task.setRemindBeforeMinutes(reference == ReminderReference.DEADLINE && lead != null && due != null
+                    ? lead : null);
             task.setPriority(priority.getItemAt(priority.getSelectedIndex()));
             task.setStatus(status.getItemAt(status.getSelectedIndex()));
             task.setRecurrence(recurrence.getItemAt(recurrence.getSelectedIndex()));
@@ -228,7 +349,6 @@ public final class TaskDialog {
             task.setCustomDays(days.toString());
             task.setRecurrenceEnd(recurrenceEndValue);
             task.getTagIds().addAll(tagPicker.selectedIds());
-            task.setRemindBeforeMinutes(hasReminder.isSelected() ? (Integer) reminderLead.getValue() : null);
             result = task;
             return true;
         }

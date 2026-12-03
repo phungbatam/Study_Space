@@ -35,6 +35,7 @@ import com.studyworkspace.i18n.Messages;
 import com.studyworkspace.repository.NotificationJobRepository;
 import com.studyworkspace.model.ActivityLog;
 import com.studyworkspace.model.AdvancedStats;
+import com.studyworkspace.model.DashboardStats;
 import com.studyworkspace.model.Document;
 import com.studyworkspace.model.Folder;
 import com.studyworkspace.model.DailyPlan;
@@ -815,6 +816,100 @@ class ApplicationIntegrationTest {
     }
 
     @Test
+    void timetableClassesExposeRoomTeacherPeriodAndRecurrenceOverrides() {
+        String suffix = String.valueOf(System.nanoTime());
+        Timetable timetable = new Timetable();
+        timetable.setName("Class timetable " + suffix);
+        timetable.setStartDate(LocalDate.now().minusMonths(1));
+        timetable.setEndDate(LocalDate.now().plusMonths(2));
+        timetable.setActive(true);
+        context.getTimetableService().save(timetable);
+
+        TimetablePeriod period = new TimetablePeriod();
+        period.setTimetableId(timetable.getId());
+        period.setPosition(2);
+        period.setLabel("Period 2");
+        period.setStartTime(LocalTime.of(9, 0));
+        period.setEndTime(LocalTime.of(9, 45));
+        context.getTimetableService().savePeriod(period);
+
+        Subject subject = new Subject();
+        subject.setName("Timetable subject " + suffix);
+        context.getSubjectService().save(subject);
+
+        LocalDateTime start = LocalDate.now().plusDays(35).atTime(9, 0);
+        Schedule schedule = new Schedule();
+        schedule.setTitle("Timetable class " + suffix);
+        schedule.setSubjectId(subject.getId());
+        schedule.setRoom("A-201");
+        schedule.setTeacher("Dr. An");
+        schedule.setTimetableId(timetable.getId());
+        schedule.setPeriodStart(Integer.valueOf(2));
+        schedule.setPeriodEnd(Integer.valueOf(2));
+        schedule.setStart(start);
+        schedule.setEnd(start.plusMinutes(45));
+        schedule.setRecurrence(RecurrenceType.DAILY);
+        schedule.setInterval(1);
+        schedule.setRecurrenceEnd(start.toLocalDate().plusDays(4));
+        context.getScheduleService().save(schedule);
+
+        Schedule loaded = context.getScheduleService().findById(schedule.getId());
+        assertEquals("A-201", loaded.getRoom());
+        assertEquals("Dr. An", loaded.getTeacher());
+        assertEquals(timetable.getId(), loaded.getTimetableId());
+        assertEquals(Integer.valueOf(2), loaded.getPeriodStart());
+        assertEquals(Integer.valueOf(2), loaded.getPeriodEnd());
+
+        List<ScheduleOccurrence> occurrences = context.getScheduleService().occurrencesBetween(
+                start.toLocalDate().atStartOfDay(), start.toLocalDate().plusDays(4).atTime(23, 59));
+        List<ScheduleOccurrence> ours = new java.util.ArrayList<ScheduleOccurrence>();
+        for (ScheduleOccurrence occurrence : occurrences) {
+            if (occurrence.getId() == schedule.getId()) {
+                ours.add(occurrence);
+            }
+        }
+        assertEquals(5, ours.size());
+        assertEquals("A-201", ours.get(0).getRoom());
+        assertEquals("Dr. An", ours.get(0).getTeacher());
+        assertEquals(subject.getName(), ours.get(0).getSubjectName());
+        assertEquals(timetable.getId(), ours.get(0).getSchedule().getTimetableId());
+
+        context.getScheduleService().setOccurrenceStatus(schedule.getId(), start, ScheduleStatus.CANCELLED);
+        context.getScheduleService().deleteOccurrence(schedule.getId(), start.plusDays(1));
+
+        List<ScheduleOccurrence> after = context.getScheduleService().occurrencesBetween(
+                start.toLocalDate().atStartOfDay(), start.toLocalDate().plusDays(4).atTime(23, 59));
+        int remaining = 0;
+        boolean deletedRemoved = true;
+        for (ScheduleOccurrence occurrence : after) {
+            if (occurrence.getId() != schedule.getId()) {
+                continue;
+            }
+            remaining++;
+            if (occurrence.getStart().toLocalDate().equals(start.toLocalDate().plusDays(1))) {
+                deletedRemoved = false;
+            }
+        }
+        assertEquals(4, remaining);
+        assertTrue(deletedRemoved);
+    }
+
+    @Test
+    void dashboardReportsNextUpcomingClass() {
+        LocalDateTime start = LocalDateTime.now().plusMinutes(2).withSecond(0).withNano(0);
+        Schedule schedule = new Schedule();
+        schedule.setTitle("Next class " + System.nanoTime());
+        schedule.setStart(start);
+        schedule.setEnd(start.plusMinutes(45));
+        context.getScheduleService().save(schedule);
+
+        DashboardStats stats = context.getStatisticsService().dashboard();
+        assertNotNull(stats.getNextSchedule());
+        assertEquals(schedule.getId(), stats.getNextSchedule().getId());
+        assertFalse(stats.getNextSchedule().getEnd().isBefore(LocalDateTime.now()));
+    }
+
+    @Test
     void dailyPlanSeparatesPlannedDueOverdueAndLegacyTasks() {
         LocalDate day = LocalDate.now().plusDays(5);
         String suffix = String.valueOf(System.nanoTime());
@@ -852,6 +947,154 @@ class ApplicationIntegrationTest {
                 .anyMatch(task -> task.getId() == planned.getId()));
         assertTrue(context.getDailyPlanService().plan(movedTo).getPlannedTasks().stream()
                 .anyMatch(task -> task.getId() == planned.getId()));
+    }
+
+    @Test
+    void taskTemporalFieldsUpdateIndependentlyAndValidatePlanStartMatch() {
+        LocalDate day = LocalDate.now().plusDays(9);
+        String suffix = String.valueOf(System.nanoTime());
+
+        Task task = new Task();
+        task.setTitle("Temporal " + suffix);
+        task.setDueAt(day.atTime(17, 0));
+        context.getTaskService().save(task);
+
+        Task loaded = context.getTaskService().findById(task.getId());
+        assertNull(loaded.getPlanDate());
+        assertNull(loaded.getStartAt());
+
+        LocalDateTime newDue = day.atTime(19, 30);
+        context.getTaskService().updateDue(task.getId(), newDue);
+        loaded = context.getTaskService().findById(task.getId());
+        assertEquals(newDue, loaded.getDueAt());
+        assertNull(loaded.getPlanDate());
+        assertNull(loaded.getStartAt());
+
+        LocalDateTime start = day.atTime(9, 15);
+        context.getTaskService().updateStart(task.getId(), start);
+        loaded = context.getTaskService().findById(task.getId());
+        assertEquals(day, loaded.getPlanDate());
+        assertEquals(start, loaded.getStartAt());
+        assertEquals(newDue, loaded.getDueAt());
+
+        Task mismatched = new Task();
+        mismatched.setTitle("Mismatched " + suffix);
+        mismatched.setPlanDate(day);
+        mismatched.setStartAt(day.plusDays(1).atTime(9, 0));
+        assertThrows(ValidationException.class, () -> context.getTaskService().save(mismatched));
+
+        LocalDate moved = day.plusDays(2);
+        context.getTaskService().moveToDate(task.getId(), moved);
+        loaded = context.getTaskService().findById(task.getId());
+        assertEquals(moved, loaded.getPlanDate());
+        assertEquals(moved.atTime(9, 15), loaded.getStartAt());
+        assertEquals(newDue, loaded.getDueAt());
+        assertEquals(task.getId(), loaded.getId());
+
+        LocalDateTime laterDue = newDue.plusDays(1);
+        context.getTaskService().updateDue(task.getId(), laterDue);
+        loaded = context.getTaskService().findById(task.getId());
+        assertEquals(moved, loaded.getPlanDate());
+        assertEquals(moved.atTime(9, 15), loaded.getStartAt());
+        assertEquals(laterDue, loaded.getDueAt());
+
+        context.getTaskService().clearPlan(task.getId());
+        loaded = context.getTaskService().findById(task.getId());
+        assertNull(loaded.getPlanDate());
+        assertNull(loaded.getStartAt());
+        assertEquals(laterDue, loaded.getDueAt());
+    }
+
+    @Test
+    void taskRemindersFollowStartAndDeadlineSources() {
+        String suffix = String.valueOf(System.nanoTime());
+        LocalDate day = LocalDate.now().plusDays(3);
+
+        Task missingStart = new Task();
+        missingStart.setTitle("Missing start " + suffix);
+        missingStart.setReminderLeadMinutes(Integer.valueOf(10));
+        missingStart.setReminderReference(ReminderReference.START);
+        context.getTaskService().save(missingStart);
+        assertTrue(taskJobs(missingStart.getId()).isEmpty());
+
+        Task missingDue = new Task();
+        missingDue.setTitle("Missing due " + suffix);
+        missingDue.setReminderLeadMinutes(Integer.valueOf(10));
+        missingDue.setReminderReference(ReminderReference.DEADLINE);
+        context.getTaskService().save(missingDue);
+        assertTrue(taskJobs(missingDue.getId()).isEmpty());
+
+        Task startTask = new Task();
+        startTask.setTitle("Start reminder " + suffix);
+        startTask.setPlanDate(day);
+        startTask.setStartAt(day.atTime(9, 0));
+        startTask.setReminderLeadMinutes(Integer.valueOf(15));
+        startTask.setReminderReference(ReminderReference.START);
+        context.getTaskService().save(startTask);
+        List<NotificationJob> startJobs = taskJobs(startTask.getId());
+        assertEquals(1, startJobs.size());
+        assertEquals(NotificationKind.TASK_START, startJobs.get(0).getKind());
+        assertEquals(day.atTime(8, 45), startJobs.get(0).getFireAt());
+        int startJobId = startJobs.get(0).getId();
+
+        context.getTaskService().updateStart(startTask.getId(), day.atTime(10, 0));
+        List<NotificationJob> rescheduled = taskJobs(startTask.getId());
+        assertEquals(1, rescheduled.size());
+        assertEquals(startJobId, rescheduled.get(0).getId());
+        assertEquals(day.atTime(9, 45), rescheduled.get(0).getFireAt());
+
+        context.getTaskService().setStatus(startTask.getId(), TaskStatus.COMPLETED);
+        assertTrue(taskJobs(startTask.getId()).stream()
+                .noneMatch(job -> job.getStatus() == NotificationStatus.PENDING
+                        || job.getStatus() == NotificationStatus.SNOOZED));
+
+        Task dueTask = new Task();
+        dueTask.setTitle("Due reminder " + suffix);
+        dueTask.setDueAt(day.atTime(17, 0));
+        dueTask.setReminderLeadMinutes(Integer.valueOf(30));
+        dueTask.setReminderReference(ReminderReference.DEADLINE);
+        context.getTaskService().save(dueTask);
+        List<NotificationJob> dueJobs = taskJobs(dueTask.getId());
+        assertEquals(1, dueJobs.size());
+        assertEquals(NotificationKind.TASK_DEADLINE, dueJobs.get(0).getKind());
+        assertEquals(day.atTime(16, 30), dueJobs.get(0).getFireAt());
+    }
+
+    @Test
+    void movingTaskToTodayKeepsIdentityAndLogsPlanChange() {
+        String suffix = String.valueOf(System.nanoTime());
+        LocalDate tomorrow = LocalDate.now().plusDays(1);
+
+        Task task = new Task();
+        task.setTitle("Move " + suffix);
+        task.setPlanDate(tomorrow);
+        task.setStartAt(tomorrow.atTime(8, 0));
+        task.setDueAt(tomorrow.atTime(17, 0));
+        context.getTaskService().save(task);
+        int before = context.getTaskService().findAll().size();
+
+        context.getDailyPlanService().moveTaskToToday(task.getId());
+
+        assertEquals(before, context.getTaskService().findAll().size());
+        Task moved = context.getTaskService().findById(task.getId());
+        assertEquals(task.getId(), moved.getId());
+        assertEquals(LocalDate.now(), moved.getPlanDate());
+        assertEquals(LocalDate.now().atTime(8, 0), moved.getStartAt());
+        assertEquals(tomorrow.atTime(17, 0), moved.getDueAt());
+
+        assertTrue(context.getStatisticsService().dashboard().getRecentUpdates().stream()
+                .anyMatch(log -> log.getEntityType().equals("task") && log.getEntityId() == task.getId()
+                        && log.getAction().equals("planned")));
+    }
+
+    private List<NotificationJob> taskJobs(int taskId) {
+        List<NotificationJob> jobs = new java.util.ArrayList<NotificationJob>();
+        for (NotificationJob job : context.getNotificationService().all(2000)) {
+            if (job.getEntityType() == NotificationEntityType.TASK && job.getEntityId() == taskId) {
+                jobs.add(job);
+            }
+        }
+        return jobs;
     }
 
     @Test

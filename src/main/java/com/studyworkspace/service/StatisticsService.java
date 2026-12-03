@@ -12,6 +12,8 @@ import java.util.Set;
 import com.studyworkspace.app.AppEventBus;
 import com.studyworkspace.model.DailyPlan;
 import com.studyworkspace.model.DashboardStats;
+import com.studyworkspace.model.ScheduleOccurrence;
+import com.studyworkspace.model.ScheduleStatus;
 import com.studyworkspace.model.SubjectStats;
 import com.studyworkspace.model.Task;
 import com.studyworkspace.model.TaskStatus;
@@ -22,15 +24,17 @@ import com.studyworkspace.utils.DateUtils;
 public class StatisticsService {
     private final DailyPlanService dailyPlanService;
     private final TaskService taskService;
+    private final ScheduleService scheduleService;
     private final StudySessionRepository sessionRepository;
     private final ActivityRepository activityRepository;
     private final AppEventBus eventBus;
 
     public StatisticsService(DailyPlanService dailyPlanService, TaskService taskService,
-                             StudySessionRepository sessionRepository, ActivityRepository activityRepository,
-                             AppEventBus eventBus) {
+                             ScheduleService scheduleService, StudySessionRepository sessionRepository,
+                             ActivityRepository activityRepository, AppEventBus eventBus) {
         this.dailyPlanService = dailyPlanService;
         this.taskService = taskService;
+        this.scheduleService = scheduleService;
         this.sessionRepository = sessionRepository;
         this.activityRepository = activityRepository;
         this.eventBus = eventBus;
@@ -55,6 +59,7 @@ public class StatisticsService {
 
         DailyPlan plan = dailyPlanService.plan(today, now);
         stats.setTodaySchedules(plan.getSchedules());
+        stats.setNextSchedule(nextSchedule(now, DateUtils.endOfDay(today.plusDays(7))));
         stats.setStudyMinutesToday(sessionRepository.minutesBetween(start, end));
         stats.setStudyMinutesWeek(sessionRepository.minutesBetween(
                 DateUtils.startOfDay(today.minusDays(6)), DateUtils.endOfDay(today)));
@@ -103,6 +108,21 @@ public class StatisticsService {
         stats.setRecentUpdates(activityRepository.recent(8));
         stats.setGeneratedAt(now);
         return stats;
+    }
+
+    private ScheduleOccurrence nextSchedule(LocalDateTime now, LocalDateTime horizon) {
+        List<ScheduleOccurrence> occurrences = scheduleService.occurrencesBetween(now, horizon);
+        Collections.sort(occurrences, Comparator.comparing(ScheduleOccurrence::getStart));
+        for (ScheduleOccurrence occurrence : occurrences) {
+            if (occurrence.getStatus() == ScheduleStatus.CANCELLED
+                    || occurrence.getStatus() == ScheduleStatus.COMPLETED) {
+                continue;
+            }
+            if (occurrence.getEnd() != null && occurrence.getEnd().isAfter(now)) {
+                return occurrence;
+            }
+        }
+        return null;
     }
 
     public SubjectStats subjectStats(int subjectId) {

@@ -50,7 +50,11 @@ public final class TaskDetailDialog {
             form.addField("Subject", new JLabel(subjectName == null || subjectName.trim().isEmpty() ? "None" : subjectName));
             form.addField("Status", new JLabel(DialogControls.label(task.getStatus())));
             form.addField("Priority", new JLabel(DialogControls.label(task.getPriority())));
-            form.addField("Due", new JLabel(DateUtils.dueLabel(task.getDueAt())));
+            form.addField("Plan date", new JLabel(planLabel(task)));
+            form.addField("Start time", new JLabel(task.getStartAt() == null
+                    ? "—" : DateUtils.format(task.getStartAt(), "HH:mm")));
+            form.addField("Deadline", new JLabel(DateUtils.dueLabel(task.getDueAt())));
+            form.addField("Reminder", new JLabel(reminderLabel(task)));
             form.addField("Repeat", new JLabel(repeatLabel(task)));
             form.addField("Created", new JLabel(timestamp(task.getCreatedAt())));
             form.addField("Completed", new JLabel(timestamp(task.getCompletedAt())));
@@ -72,6 +76,27 @@ public final class TaskDetailDialog {
             setSize(560, 620);
             setMinimumSize(new Dimension(480, 420));
             setLocationRelativeTo(SwingUtilities.getWindowAncestor(parent));
+        }
+
+        private String planLabel(Task task) {
+            return task.getPlanDate() == null ? "Unplanned"
+                    : DateUtils.friendlyDate(task.getPlanDate());
+        }
+
+        private String reminderLabel(Task task) {
+            Integer lead = task.getReminderLeadMinutes();
+            if (lead == null && task.getRemindBeforeMinutes() != null && task.getDueAt() != null) {
+                lead = task.getRemindBeforeMinutes();
+                return lead + " min before deadline";
+            }
+            if (lead == null) {
+                return "None";
+            }
+            if (task.getReminderReference() == com.studyworkspace.model.ReminderReference.START
+                    && task.getStartAt() != null) {
+                return lead + " min before start";
+            }
+            return task.getDueAt() == null ? "None" : lead + " min before deadline";
         }
 
         private String repeatLabel(Task task) {

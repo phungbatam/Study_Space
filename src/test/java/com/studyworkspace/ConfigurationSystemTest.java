@@ -84,8 +84,8 @@ class ConfigurationSystemTest {
         try {
             assertEquals("light", manager.getString("appearance.theme", ""));
             assertEquals(100, manager.getInteger("appearance.fontScale", 0));
-            assertEquals(java.util.Arrays.asList("home", "calendar", "study", "focus", "insights", "music",
-                    "settings"), manager.getList("workspace.navOrder"));
+            assertEquals(java.util.Arrays.asList("home", "calendar", "timetable", "study", "focus", "insights",
+                    "music", "settings"), manager.getList("workspace.navOrder"));
             assertFalse(manager.errors().isEmpty());
             for (ConfigError error : manager.errors()) {
                 assertNotNull(error.message());

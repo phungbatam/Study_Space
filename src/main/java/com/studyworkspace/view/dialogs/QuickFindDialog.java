@@ -249,6 +249,7 @@ public final class QuickFindDialog {
                     () -> context.getMusicService().stop());
             addPageCommand(needle, "Home", "Go to Home", "dashboard", AppConfig.PAGE_HOME);
             addPageCommand(needle, "Calendar", "Go to Calendar", "schedule", AppConfig.PAGE_CALENDAR);
+            addPageCommand(needle, "Timetable", "Go to Timetable", "classes lessons weekly", AppConfig.PAGE_TIMETABLE);
             addPageCommand(needle, "Study Manager", "Go to Study Manager", "subjects tasks goals library",
                     AppConfig.PAGE_STUDY);
             addPageCommand(needle, "Focus", "Go to Focus", "timer pomodoro", AppConfig.PAGE_FOCUS);

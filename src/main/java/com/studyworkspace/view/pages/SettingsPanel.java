@@ -106,6 +106,7 @@ public class SettingsPanel extends JPanel implements Refreshable {
     private final JComboBox<StartupOption> startupCombo = new JComboBox<StartupOption>(new StartupOption[] {
             new StartupOption("Home", AppConfig.PAGE_HOME),
             new StartupOption("Calendar", AppConfig.PAGE_CALENDAR),
+            new StartupOption("Timetable", AppConfig.PAGE_TIMETABLE),
             new StartupOption("Study Manager", AppConfig.PAGE_STUDY),
             new StartupOption("Focus", AppConfig.PAGE_FOCUS),
             new StartupOption("Insights", AppConfig.PAGE_INSIGHTS),

@@ -104,10 +104,10 @@ public final class ConfigurationRegistry {
         core.bool("workspace.sidebarVisible", true, "Workspace", "Show sidebar",
                 "Toggle the navigation sidebar.", "workspace.sidebarVisible");
         core.enumeration("workspace.defaultPage", "home",
-                new String[] { "home", "calendar", "study", "focus", "insights", "music", "settings" },
+                new String[] { "home", "calendar", "timetable", "study", "focus", "insights", "music", "settings" },
                 "Workspace", "Default page", "Page shown when StudySpace starts.", "general.startupPage");
-        core.list("workspace.navOrder", Arrays.asList("home", "calendar", "study", "focus", "insights", "music",
-                "settings"), "Workspace", "Navigation order",
+        core.list("workspace.navOrder", Arrays.asList("home", "calendar", "timetable", "study", "focus", "insights",
+                "music", "settings"), "Workspace", "Navigation order",
                 "Comma separated page ids in sidebar order.", null);
         core.list("workspace.navHidden", new ArrayList<String>(), "Workspace", "Hidden navigation items",
                 "Comma separated page ids hidden from the sidebar.", null);

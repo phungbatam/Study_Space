@@ -55,6 +55,63 @@ public class TaskRepository extends JdbcRepository {
         }
     }
 
+    public List<Task> findByDueDate(LocalDate date) {
+        return query(connection -> findByDueDate(connection, date));
+    }
+
+    public List<Task> findByDueDate(Connection connection, LocalDate date) throws SQLException {
+        if (date == null) {
+            return new ArrayList<Task>();
+        }
+        try (PreparedStatement ps = connection.prepareStatement(SELECT +
+                " WHERE t.due_at >= ? AND t.due_at < ? ORDER BY t.due_at")) {
+            ps.setString(1, DateUtils.toStorage(date.atStartOfDay()));
+            ps.setString(2, DateUtils.toStorage(date.plusDays(1).atStartOfDay()));
+            return collect(ps);
+        }
+    }
+
+    public List<Task> findUnplanned() {
+        return query(this::findUnplanned);
+    }
+
+    public List<Task> findUnplanned(Connection connection) throws SQLException {
+        try (PreparedStatement ps = connection.prepareStatement(SELECT +
+                " WHERE t.plan_date IS NULL ORDER BY t.due_at IS NULL, t.due_at, t.id")) {
+            return collect(ps);
+        }
+    }
+
+    public List<Task> findOverdue(LocalDateTime before) {
+        return query(connection -> findOverdue(connection, before));
+    }
+
+    public List<Task> findOverdue(Connection connection, LocalDateTime before) throws SQLException {
+        try (PreparedStatement ps = connection.prepareStatement(SELECT +
+                " WHERE t.due_at IS NOT NULL AND t.due_at < ? " +
+                "AND t.status NOT IN ('COMPLETED', 'CANCELLED') ORDER BY t.due_at")) {
+            ps.setString(1, DateUtils.toStorage(before));
+            return collect(ps);
+        }
+    }
+
+    public List<Task> findUpcoming(LocalDate today) {
+        return query(connection -> findUpcoming(connection, today));
+    }
+
+    public List<Task> findUpcoming(Connection connection, LocalDate today) throws SQLException {
+        LocalDate base = today == null ? LocalDate.now() : today;
+        try (PreparedStatement ps = connection.prepareStatement(SELECT +
+                " WHERE t.status NOT IN ('COMPLETED', 'CANCELLED') " +
+                "AND ((t.plan_date IS NOT NULL AND t.plan_date > ?) " +
+                "OR (t.due_at IS NOT NULL AND t.due_at >= ?)) " +
+                "ORDER BY t.plan_date IS NULL, t.plan_date, t.due_at IS NULL, t.due_at")) {
+            ps.setString(1, DateUtils.toStorage(base));
+            ps.setString(2, DateUtils.toStorage(base.plusDays(1).atStartOfDay()));
+            return collect(ps);
+        }
+    }
+
     public List<Task> findBySubject(int subjectId) {
         return query(connection -> findBySubject(connection, subjectId));
     }

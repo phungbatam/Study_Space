@@ -77,34 +77,22 @@ public class DailyPlanService {
         if (date == null) {
             throw new ValidationException("Plan date is required.");
         }
-        Task task = taskService.findById(taskId);
-        if (task.getStartAt() != null) {
-            task.setStartAt(date.atTime(task.getStartAt().toLocalTime()));
-        }
-        task.setPlanDate(date);
-        taskService.save(task);
-        activityRepository.log("task", taskId, "planned", "Planned task for " + date);
+        taskService.moveToDate(taskId, date);
+        eventBus.publish(DataEvents.DAILY_PLAN);
+    }
+
+    public void moveTaskToToday(int taskId) {
+        taskService.moveToToday(taskId);
         eventBus.publish(DataEvents.DAILY_PLAN);
     }
 
     public void setTaskStart(int taskId, LocalDateTime startAt) {
-        Task task = taskService.findById(taskId);
-        task.setStartAt(startAt);
-        if (startAt != null) {
-            task.setPlanDate(startAt.toLocalDate());
-        }
-        taskService.save(task);
-        activityRepository.log("task", taskId, "planned",
-                startAt == null ? "Cleared planned start" : "Planned task start at " + startAt);
+        taskService.updateStart(taskId, startAt);
         eventBus.publish(DataEvents.DAILY_PLAN);
     }
 
     public void clearTaskPlan(int taskId) {
-        Task task = taskService.findById(taskId);
-        task.setPlanDate(null);
-        task.setStartAt(null);
-        taskService.save(task);
-        activityRepository.log("task", taskId, "planned", "Removed task from the daily planner");
+        taskService.clearPlan(taskId);
         eventBus.publish(DataEvents.DAILY_PLAN);
     }
 

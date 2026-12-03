@@ -1,9 +1,11 @@
 package com.studyworkspace.service;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 import com.studyworkspace.app.AppEventBus;
 import com.studyworkspace.model.RecurrenceType;
@@ -48,7 +50,27 @@ public class TaskService {
     }
 
     public List<Task> findDueBetween(LocalDateTime from, LocalDateTime to) {
-        return repository.findDueBetween(from, to);
+        return hydrate(repository.findDueBetween(from, to));
+    }
+
+    public List<Task> findByPlanDate(LocalDate date) {
+        return hydrate(repository.findByPlanDate(date));
+    }
+
+    public List<Task> findByDueDate(LocalDate date) {
+        return hydrate(repository.findByDueDate(date));
+    }
+
+    public List<Task> findUnplanned() {
+        return hydrate(repository.findUnplanned());
+    }
+
+    public List<Task> findOverdue(LocalDateTime now) {
+        return hydrate(repository.findOverdue(now == null ? LocalDateTime.now() : now));
+    }
+
+    public List<Task> findUpcoming(LocalDate today) {
+        return hydrate(repository.findUpcoming(today));
     }
 
     public Task save(Task task) {
@@ -67,6 +89,7 @@ public class TaskService {
         } else if (task.getStatus() != TaskStatus.COMPLETED) {
             task.setCompletedAt(null);
         }
+        Task previous = task.getId() == 0 ? null : repository.findById(task.getId()).orElse(null);
         if (task.getId() == 0) {
             if (task.getCreatedAt() == null) {
                 task.setCreatedAt(LocalDateTime.now());
@@ -77,10 +100,83 @@ public class TaskService {
         } else {
             repository.update(task);
             activityRepository.log("task", task.getId(), "updated", "Updated task " + task.getTitle());
+            logFieldChanges(previous, task);
         }
         notificationService.syncTask(task);
         eventBus.publish(DataEvents.TASKS);
         return task;
+    }
+
+    public Task moveToDate(int id, LocalDate date) {
+        if (date == null) {
+            throw new ValidationException("Plan date is required.");
+        }
+        Task task = findById(id);
+        task.setPlanDate(date);
+        if (task.getStartAt() != null) {
+            task.setStartAt(date.atTime(task.getStartAt().toLocalTime()));
+        }
+        return save(task);
+    }
+
+    public Task moveToToday(int id) {
+        return moveToDate(id, LocalDate.now());
+    }
+
+    public Task updateStart(int id, LocalDateTime startAt) {
+        Task task = findById(id);
+        task.setStartAt(startAt);
+        if (startAt != null) {
+            task.setPlanDate(startAt.toLocalDate());
+        }
+        return save(task);
+    }
+
+    public Task updateDue(int id, LocalDateTime dueAt) {
+        Task task = findById(id);
+        task.setDueAt(dueAt);
+        return save(task);
+    }
+
+    public Task clearPlan(int id) {
+        Task task = findById(id);
+        task.setPlanDate(null);
+        task.setStartAt(null);
+        return save(task);
+    }
+
+    private void logFieldChanges(Task previous, Task current) {
+        if (previous == null) {
+            return;
+        }
+        if (!Objects.equals(previous.getPlanDate(), current.getPlanDate())) {
+            activityRepository.log("task", current.getId(), "planned",
+                    "Plan date changed from " + label(previous.getPlanDate()) + " to " + label(current.getPlanDate()));
+        }
+        if (!Objects.equals(previous.getStartAt(), current.getStartAt())) {
+            activityRepository.log("task", current.getId(), "start",
+                    "Start time changed from " + label(previous.getStartAt()) + " to " + label(current.getStartAt()));
+        }
+        if (!Objects.equals(previous.getDueAt(), current.getDueAt())) {
+            activityRepository.log("task", current.getId(), "deadline",
+                    "Deadline changed from " + label(previous.getDueAt()) + " to " + label(current.getDueAt()));
+        }
+        if (previous.getStatus() != current.getStatus()) {
+            if (current.getStatus() == TaskStatus.COMPLETED) {
+                activityRepository.log("task", current.getId(), "completed", "Completed task " + current.getTitle());
+            } else if (current.getStatus() == TaskStatus.CANCELLED) {
+                activityRepository.log("task", current.getId(), "cancelled", "Cancelled task " + current.getTitle());
+            }
+        }
+    }
+
+    private static String label(Object value) {
+        return value == null ? "not set" : value.toString();
+    }
+
+    private List<Task> hydrate(List<Task> tasks) {
+        tagService.hydrateTasks(tasks);
+        return tasks;
     }
 
     public void setStatus(int id, TaskStatus status) {

@@ -12,6 +12,7 @@ public final class AppConfig {
     public static final String APP_NAME = "StudySpace";
     public static final String PAGE_HOME = "home";
     public static final String PAGE_CALENDAR = "calendar";
+    public static final String PAGE_TIMETABLE = "timetable";
     public static final String PAGE_STUDY = "study";
     public static final String PAGE_FOCUS = "focus";
     public static final String PAGE_INSIGHTS = "insights";

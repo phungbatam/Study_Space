@@ -1,12 +1,16 @@
 package com.studyworkspace.view.dialogs;
 
 import java.awt.Component;
+import java.awt.FlowLayout;
 import java.awt.Window;
+import java.time.LocalDate;
 import java.util.function.Consumer;
 
 import javax.swing.JDialog;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
+import javax.swing.JPanel;
+import javax.swing.JSpinner;
 import javax.swing.SwingUtilities;
 import javax.swing.SwingWorker;
 
@@ -27,6 +31,16 @@ public final class Dialogs {
     public static boolean confirm(Component parent, String title, String message) {
         return JOptionPane.showConfirmDialog(window(parent), message, title,
                 JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE) == JOptionPane.YES_OPTION;
+    }
+
+    public static LocalDate pickDate(Component parent, String title, LocalDate initial) {
+        JSpinner spinner = DialogControls.dateSpinner(initial == null ? LocalDate.now() : initial);
+        JPanel panel = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 4));
+        panel.add(new JLabel("Plan date"));
+        panel.add(spinner);
+        int option = JOptionPane.showConfirmDialog(window(parent), panel, title,
+                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
+        return option == JOptionPane.OK_OPTION ? DialogControls.dateValue(spinner) : null;
     }
 
     public static <T> void runWithProgress(Component parent, String message, SwingWorker<T, Void> worker,

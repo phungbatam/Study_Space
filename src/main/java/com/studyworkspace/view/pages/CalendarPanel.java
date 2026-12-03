@@ -47,6 +47,7 @@ import javax.swing.border.EmptyBorder;
 
 import com.studyworkspace.app.AppContext;
 import com.studyworkspace.app.ThemeManager;
+import com.studyworkspace.config.AppConfig;
 import com.studyworkspace.controller.ActionController;
 import com.studyworkspace.model.Priority;
 import com.studyworkspace.model.ScheduleOccurrence;
@@ -75,6 +76,7 @@ public class CalendarPanel extends JPanel implements Refreshable {
 
     private final AppContext context;
     private final ActionController actions;
+    private final MainFrame frame;
     private final JPanel body = new JPanel(new BorderLayout());
     private final JLabel modeLabel = Ui.subtitle("Day view");
     private final JLabel periodLabel = Ui.subtitle("");
@@ -94,6 +96,7 @@ public class CalendarPanel extends JPanel implements Refreshable {
     public CalendarPanel(AppContext context, MainFrame frame) {
         this.context = context;
         this.actions = new ActionController(context, frame);
+        this.frame = frame;
         setLayout(new BorderLayout(0, 18));
         setBackground(ThemeManager.surface());
         setBorder(new EmptyBorder(24, 28, 28, 28));
@@ -110,7 +113,8 @@ public class CalendarPanel extends JPanel implements Refreshable {
             refresh();
         });
         context.getEventBus().subscribe(entity -> {
-            if (DataEvents.SCHEDULES.equals(entity) || DataEvents.SUBJECTS.equals(entity)) {
+            if (DataEvents.SCHEDULES.equals(entity) || DataEvents.SUBJECTS.equals(entity)
+                    || DataEvents.TIMETABLES.equals(entity)) {
                 refresh();
             }
         });
@@ -149,11 +153,14 @@ public class CalendarPanel extends JPanel implements Refreshable {
         JButton next = Ui.ghost("Next", Icons.get("chevron-right", 16, ThemeManager.muted()));
         next.setToolTipText("Next period");
         next.addActionListener(e -> navigate(1));
+        JButton timetable = Ui.ghost("Timetable", Icons.get("grid", 16, ThemeManager.accent()));
+        timetable.addActionListener(e -> frame.navigate(AppConfig.PAGE_TIMETABLE));
         JButton add = Ui.primary("Add schedule", Icons.get("plus", 16, Color.WHITE));
         add.addActionListener(e -> actions.addSchedule(this, selectedDate));
         controls.add(previous);
         controls.add(today);
         controls.add(next);
+        controls.add(timetable);
         controls.add(add);
         top.add(controls, BorderLayout.EAST);
 
@@ -463,6 +470,11 @@ public class CalendarPanel extends JPanel implements Refreshable {
             foreground = ThemeManager.warningForeground();
         }
         String label = shortStatus(status);
+        boolean classEvent = occurrence.getSchedule() != null
+                && occurrence.getSchedule().getTimetableId() != null;
+        if (classEvent) {
+            label = "Class · " + label;
+        }
         Priority priority = priorityOf(occurrence);
         if (includePriority && priority != null) {
             label = priority.displayName() + " · " + label;

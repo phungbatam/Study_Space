@@ -212,6 +212,16 @@ public class SubjectsPanel extends JPanel implements Refreshable {
         updateButtons();
     }
 
+    public void focusSubject(String name) {
+        refresh();
+        search.setText(name == null ? "" : name);
+        applyFilters();
+        if (!visible.isEmpty()) {
+            table.setRowSelectionInterval(0, 0);
+            table.scrollRectToVisible(table.getCellRect(0, 0, true));
+        }
+    }
+
     private boolean matches(String value, String query) {
         return value != null && value.toLowerCase(Locale.ROOT).contains(query);
     }

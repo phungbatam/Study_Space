@@ -381,6 +381,7 @@ com\studyworkspace\view\components\Ui$1.class
 com\studyworkspace\view\dialogs\FolderPickerDialog$PickerDialog$1.class
 com\studyworkspace\view\pages\ConfigurationCenterPanel.class
 com\studyworkspace\view\dialogs\KeyCaptureDialog.class
+com\studyworkspace\view\dialogs\TimetableDialog$1.class
 com\studyworkspace\view\dialogs\CommandPaletteDialog.class
 com\studyworkspace\service\update\UpdateInfo.class
 com\studyworkspace\view\MainFrame$2.class

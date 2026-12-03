@@ -50,6 +50,7 @@ import com.studyworkspace.view.dialogs.QuickFindDialog;
 import com.studyworkspace.view.dialogs.SecurityDialog;
 import com.studyworkspace.view.pages.SettingsPanel;
 import com.studyworkspace.view.pages.StudyManagerPanel;
+import com.studyworkspace.view.pages.TimetablePanel;
 
 public class MainFrame extends JFrame {
     private final AppContext context;
@@ -96,6 +97,7 @@ public class MainFrame extends JFrame {
 
         navigation.register(AppConfig.PAGE_HOME, "Home", new HomePanel(context, this));
         navigation.register(AppConfig.PAGE_CALENDAR, "Calendar", new CalendarPanel(context, this));
+        navigation.register(AppConfig.PAGE_TIMETABLE, "Timetable", new TimetablePanel(context, this));
         navigation.register(AppConfig.PAGE_STUDY, "Study Manager", new StudyManagerPanel(context, this));
         navigation.register(AppConfig.PAGE_FOCUS, "Focus", new FocusPanel(context, this));
         navigation.register(AppConfig.PAGE_INSIGHTS, "Insights", new InsightsPanel(context, this));
@@ -165,6 +167,14 @@ public class MainFrame extends JFrame {
         }
     }
 
+    public void showSubject(String name) {
+        navigate(AppConfig.PAGE_STUDY);
+        JComponent view = navigation.view(AppConfig.PAGE_STUDY);
+        if (view instanceof StudyManagerPanel) {
+            ((StudyManagerPanel) view).showSubject(name);
+        }
+    }
+
     public void showStudyTabForTag(String tab, String tagName) {
         showStudyTab(tab);
         JComponent view = navigation.view(AppConfig.PAGE_STUDY);
@@ -215,6 +225,9 @@ public class MainFrame extends JFrame {
                 "dashboard", "Ctrl+1", () -> navigate(AppConfig.PAGE_HOME)));
         commands.register(new Command("nav.calendar", "Go to Calendar", "Navigation",
                 "Open the Calendar page", "schedule classes", "Ctrl+2", () -> navigate(AppConfig.PAGE_CALENDAR)));
+        commands.register(new Command("nav.timetable", "Go to Timetable", "Navigation",
+                "Open the weekly class timetable", "classes schedule grid", "Ctrl+8",
+                () -> navigate(AppConfig.PAGE_TIMETABLE)));
         commands.register(new Command("nav.study", "Go to Study Manager", "Navigation",
                 "Open the Study Manager page", "subjects tasks goals library", "Ctrl+3",
                 () -> navigate(AppConfig.PAGE_STUDY)));
@@ -242,6 +255,12 @@ public class MainFrame extends JFrame {
         commands.register(new Command("action.schedule.new", "New Schedule", "Calendar",
                 "Create a schedule entry", "add class", "",
                 () -> actions.addSchedule(this, java.time.LocalDate.now())));
+        commands.register(new Command("action.timetable.class.new", "New Class", "Timetable",
+                "Add a class to the active timetable", "add lesson schedule", "",
+                () -> actions.addTimetableClass(this, java.time.LocalDate.now())));
+        commands.register(new Command("action.timetable.manage", "Manage Timetable", "Timetable",
+                "Create, edit or activate a timetable", "term semester settings", "",
+                () -> actions.manageTimetable(this)));
         commands.register(new Command("action.focus.start", "Start Focus", "Focus",
                 "Start a Pomodoro session", "timer pomodoro", "", () -> startFocus(null, null)));
         commands.register(new Command("action.focus.mode", "Toggle Focus Mode", "Home",

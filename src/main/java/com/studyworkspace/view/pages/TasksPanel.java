@@ -13,8 +13,10 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 import javax.swing.Box;
 import javax.swing.BoxLayout;
@@ -39,6 +41,7 @@ import com.studyworkspace.app.AppContext;
 import com.studyworkspace.app.ThemeManager;
 import com.studyworkspace.config.AppConfig;
 import com.studyworkspace.controller.ActionController;
+import com.studyworkspace.model.DailyPlan;
 import com.studyworkspace.model.Priority;
 import com.studyworkspace.model.Subject;
 import com.studyworkspace.model.Task;
@@ -66,10 +69,18 @@ public class TasksPanel extends JPanel implements Refreshable {
     private static final String UPCOMING = "Upcoming";
     private static final String OVERDUE = "Overdue";
     private static final String NO_DEADLINE = "No deadline";
+    private static final String ALL_VIEWS = "All tasks";
+    private static final String VIEW_TODAY = "Today";
+    private static final String VIEW_TOMORROW = "Tomorrow";
+    private static final String VIEW_UPCOMING = "Upcoming";
+    private static final String VIEW_OVERDUE = "Overdue";
+    private static final String VIEW_UNPLANNED = "Unplanned";
 
     private final AppContext context;
     private final ActionController actions;
     private final SearchField search = new SearchField("Search tasks…");
+    private final JComboBox<String> viewFilter = new JComboBox<String>(new String[] {
+            ALL_VIEWS, VIEW_TODAY, VIEW_TOMORROW, VIEW_UPCOMING, VIEW_OVERDUE, VIEW_UNPLANNED });
     private final JComboBox<String> subjectFilter = new JComboBox<String>(new DefaultComboBoxModel<String>());
     private final JComboBox<String> statusFilter = new JComboBox<String>(statusOptions());
     private final JComboBox<String> priorityFilter = new JComboBox<String>(priorityOptions());
@@ -89,6 +100,8 @@ public class TasksPanel extends JPanel implements Refreshable {
     private final JButton deleteButton = Ui.ghost("Delete", Icons.get("trash", 16));
     private final JButton toggleButton = Ui.ghost("Toggle complete", Icons.get("check", 16));
     private final JButton detailButton = Ui.ghost("Detail", Icons.get("info", 16));
+    private final JButton moveTodayButton = Ui.ghost("Move to today", Icons.get("calendar", 16));
+    private final JButton rescheduleButton = Ui.ghost("Reschedule", Icons.get("calendar", 16));
     private List<Task> tasks = new ArrayList<Task>();
     private List<Task> visible = new ArrayList<Task>();
 
@@ -99,6 +112,7 @@ public class TasksPanel extends JPanel implements Refreshable {
         setBackground(ThemeManager.surface());
         setBorder(new EmptyBorder(0, 0, 0, 0));
 
+        viewFilter.setPreferredSize(new Dimension(140, 32));
         subjectFilter.setPreferredSize(new Dimension(160, 32));
         statusFilter.setPreferredSize(new Dimension(140, 32));
         priorityFilter.setPreferredSize(new Dimension(140, 32));
@@ -108,14 +122,15 @@ public class TasksPanel extends JPanel implements Refreshable {
         Ui.styleTable(table);
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         table.getTableHeader().setFont(table.getTableHeader().getFont().deriveFont(Font.BOLD, 12f));
-        table.getColumnModel().getColumn(2).setCellRenderer(new DueRenderer());
-        table.getColumnModel().getColumn(3).setCellRenderer(new PriorityRenderer());
-        table.getColumnModel().getColumn(4).setCellRenderer(new StatusRenderer());
-        table.getColumnModel().getColumn(5).setCellRenderer(new NotesRenderer());
+        table.getColumnModel().getColumn(2).setCellRenderer(new PlanRenderer());
+        table.getColumnModel().getColumn(3).setCellRenderer(new StartRenderer());
+        table.getColumnModel().getColumn(4).setCellRenderer(new DueRenderer());
+        table.getColumnModel().getColumn(5).setCellRenderer(new PriorityRenderer());
+        table.getColumnModel().getColumn(6).setCellRenderer(new StatusRenderer());
         sorter = new TableRowSorter<TaskTableModel>(model);
-        sorter.setComparator(2, new Comparator<LocalDateTime>() {
+        sorter.setComparator(2, new Comparator<LocalDate>() {
             @Override
-            public int compare(LocalDateTime first, LocalDateTime second) {
+            public int compare(LocalDate first, LocalDate second) {
                 if (first == null) {
                     return second == null ? 0 : 1;
                 }
@@ -125,14 +140,26 @@ public class TasksPanel extends JPanel implements Refreshable {
                 return first.compareTo(second);
             }
         });
-        sorter.setComparator(3, new Comparator<Priority>() {
+        sorter.setComparator(3, new Comparator<LocalDateTime>() {
+            @Override
+            public int compare(LocalDateTime first, LocalDateTime second) {
+                return compareDateTimes(first, second);
+            }
+        });
+        sorter.setComparator(4, new Comparator<LocalDateTime>() {
+            @Override
+            public int compare(LocalDateTime first, LocalDateTime second) {
+                return compareDateTimes(first, second);
+            }
+        });
+        sorter.setComparator(5, new Comparator<Priority>() {
             @Override
             public int compare(Priority first, Priority second) {
                 return (first == null ? "" : first.displayName())
                         .compareTo(second == null ? "" : second.displayName());
             }
         });
-        sorter.setComparator(4, new Comparator<TaskStatus>() {
+        sorter.setComparator(6, new Comparator<TaskStatus>() {
             @Override
             public int compare(TaskStatus first, TaskStatus second) {
                 return (first == null ? "" : first.displayName())
@@ -158,6 +185,7 @@ public class TasksPanel extends JPanel implements Refreshable {
         });
 
         ActionListener filterChanged = e -> applyFilters();
+        viewFilter.addActionListener(filterChanged);
         subjectFilter.addActionListener(filterChanged);
         statusFilter.addActionListener(filterChanged);
         priorityFilter.addActionListener(filterChanged);
@@ -197,6 +225,28 @@ public class TasksPanel extends JPanel implements Refreshable {
                 actions.showTaskDetail(this, task);
             }
         });
+        moveTodayButton.addActionListener(e -> {
+            Task task = selectedTask();
+            if (task != null) {
+                context.getDailyPlanService().moveTaskToToday(task.getId());
+                actions.notify("Task moved to today");
+                refresh();
+            }
+        });
+        rescheduleButton.addActionListener(e -> {
+            Task task = selectedTask();
+            if (task == null) {
+                return;
+            }
+            LocalDate initial = task.getPlanDate() == null ? LocalDate.now() : task.getPlanDate();
+            LocalDate date = Dialogs.pickDate(this, "Reschedule task", initial);
+            if (date == null) {
+                return;
+            }
+            context.getDailyPlanService().moveTaskToDate(task.getId(), date);
+            actions.notify("Task rescheduled");
+            refresh();
+        });
 
         JPanel titles = new JPanel(new java.awt.GridLayout(2, 1, 0, 4));
         titles.setOpaque(false);
@@ -211,9 +261,12 @@ public class TasksPanel extends JPanel implements Refreshable {
         JPanel controls = new JPanel();
         controls.setOpaque(false);
         controls.setLayout(new BoxLayout(controls, BoxLayout.Y_AXIS));
-        controls.add(Ui.toolbar(search, subjectFilter, statusFilter, priorityFilter, deadlineFilter, tagFilter));
-        controls.add(Box.createVerticalStrut(10));
-        controls.add(Ui.toolbar(addButton, editButton, deleteButton, toggleButton, detailButton));
+        controls.add(Ui.toolbar(search, viewFilter, subjectFilter, statusFilter));
+        controls.add(Box.createVerticalStrut(8));
+        controls.add(Ui.toolbar(priorityFilter, deadlineFilter, tagFilter));
+        controls.add(Box.createVerticalStrut(8));
+        controls.add(Ui.toolbar(addButton, editButton, deleteButton, toggleButton, detailButton,
+                moveTodayButton, rescheduleButton));
 
         RoundPanel tableCard = Ui.card();
         tableCard.setArc(16);
@@ -300,6 +353,7 @@ public class TasksPanel extends JPanel implements Refreshable {
 
     private void applyFilters() {
         String query = search.getText().trim().toLowerCase(Locale.ROOT);
+        String view = text(viewFilter.getSelectedItem());
         String subject = text(subjectFilter.getSelectedItem());
         String status = text(statusFilter.getSelectedItem());
         String priority = text(priorityFilter.getSelectedItem());
@@ -307,9 +361,13 @@ public class TasksPanel extends JPanel implements Refreshable {
         String tag = text(tagFilter.getSelectedItem());
         LocalDateTime now = LocalDateTime.now();
         LocalDate today = now.toLocalDate();
+        Set<Integer> viewIds = viewTaskIds(view, today, now);
 
         List<Task> filtered = new ArrayList<Task>();
         for (Task task : tasks) {
+            if (viewIds != null && !viewIds.contains(Integer.valueOf(task.getId()))) {
+                continue;
+            }
             if (!query.isEmpty() && !matches(task.getTitle(), query) && !matches(task.getDescription(), query)
                     && !matches(task.getNotes(), query) && !matches(task.getSubjectName(), query)
                     && !matches(repeatLabel(task), query) && !matches(tagNames(task), query)) {
@@ -342,11 +400,12 @@ public class TasksPanel extends JPanel implements Refreshable {
             model.addRow(new Object[] {
                     task.getTitle(),
                     task.getSubjectName(),
+                    task.getPlanDate(),
+                    task.getStartAt(),
                     task.getDueAt(),
                     task.getPriority(),
                     task.getStatus(),
                     repeatLabel(task),
-                    task.getNotes(),
                     tagNames(task)
             });
         }
@@ -386,6 +445,49 @@ public class TasksPanel extends JPanel implements Refreshable {
         return true;
     }
 
+    private Set<Integer> viewTaskIds(String view, LocalDate today, LocalDateTime now) {
+        if (ALL_VIEWS.equals(view)) {
+            return null;
+        }
+        Set<Integer> ids = new HashSet<Integer>();
+        if (VIEW_TODAY.equals(view)) {
+            addPlanIds(ids, context.getDailyPlanService().plan(today, now));
+        } else if (VIEW_TOMORROW.equals(view)) {
+            addPlanIds(ids, context.getDailyPlanService().plan(today.plusDays(1), now));
+        } else if (VIEW_UPCOMING.equals(view)) {
+            addIds(ids, context.getTaskService().findUpcoming(today));
+        } else if (VIEW_OVERDUE.equals(view)) {
+            addIds(ids, context.getTaskService().findOverdue(now));
+        } else if (VIEW_UNPLANNED.equals(view)) {
+            addIds(ids, context.getTaskService().findUnplanned());
+        }
+        return ids;
+    }
+
+    private static void addPlanIds(Set<Integer> ids, DailyPlan plan) {
+        addIds(ids, plan.getPlannedTasks());
+        addIds(ids, plan.getDueTasks());
+    }
+
+    private static void addIds(Set<Integer> ids, List<Task> tasks) {
+        if (tasks == null) {
+            return;
+        }
+        for (Task task : tasks) {
+            ids.add(Integer.valueOf(task.getId()));
+        }
+    }
+
+    private static int compareDateTimes(LocalDateTime first, LocalDateTime second) {
+        if (first == null) {
+            return second == null ? 0 : 1;
+        }
+        if (second == null) {
+            return -1;
+        }
+        return first.compareTo(second);
+    }
+
     private Task selectedTask() {
         int row = table.getSelectedRow();
         if (row < 0) {
@@ -402,6 +504,8 @@ public class TasksPanel extends JPanel implements Refreshable {
         deleteButton.setEnabled(selected);
         toggleButton.setEnabled(selected);
         detailButton.setEnabled(selected);
+        moveTodayButton.setEnabled(selected);
+        rescheduleButton.setEnabled(selected);
         if (task != null) {
             toggleButton.setText(task.getStatus() == TaskStatus.COMPLETED ? "Mark open" : "Complete");
         } else {
@@ -468,18 +572,21 @@ public class TasksPanel extends JPanel implements Refreshable {
 
     private static class TaskTableModel extends DefaultTableModel {
         TaskTableModel() {
-            super(new String[] { "Task", "Subject", "Due", "Priority", "Status", "Repeat", "Notes", "Tags" }, 0);
+            super(new String[] { "Task", "Subject", "Plan", "Start", "Deadline", "Priority", "Status", "Repeat", "Tags" }, 0);
         }
 
         @Override
         public Class<?> getColumnClass(int columnIndex) {
             if (columnIndex == 2) {
+                return LocalDate.class;
+            }
+            if (columnIndex == 3 || columnIndex == 4) {
                 return LocalDateTime.class;
             }
-            if (columnIndex == 3) {
+            if (columnIndex == 5) {
                 return Priority.class;
             }
-            if (columnIndex == 4) {
+            if (columnIndex == 6) {
                 return TaskStatus.class;
             }
             return String.class;
@@ -488,6 +595,40 @@ public class TasksPanel extends JPanel implements Refreshable {
         @Override
         public boolean isCellEditable(int row, int column) {
             return false;
+        }
+    }
+
+    private static class PlanRenderer extends DefaultTableCellRenderer {
+        @Override
+        public Component getTableCellRendererComponent(JTable table, Object value, boolean isSelected,
+                                                       boolean hasFocus, int row, int column) {
+            Component component = super.getTableCellRendererComponent(table, value, isSelected, hasFocus, row, column);
+            if (value instanceof LocalDate) {
+                setText(DateUtils.friendlyDate((LocalDate) value));
+            } else {
+                setText("Unplanned");
+                if (!isSelected) {
+                    setForeground(ThemeManager.muted());
+                }
+            }
+            return component;
+        }
+    }
+
+    private static class StartRenderer extends DefaultTableCellRenderer {
+        @Override
+        public Component getTableCellRendererComponent(JTable table, Object value, boolean isSelected,
+                                                       boolean hasFocus, int row, int column) {
+            Component component = super.getTableCellRendererComponent(table, value, isSelected, hasFocus, row, column);
+            if (value instanceof LocalDateTime) {
+                setText(DateUtils.time((LocalDateTime) value));
+            } else {
+                setText("—");
+                if (!isSelected) {
+                    setForeground(ThemeManager.muted());
+                }
+            }
+            return component;
         }
     }
 

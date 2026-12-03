@@ -218,7 +218,11 @@ public class HomePanel extends JPanel implements Refreshable {
             goalsToolbar.add(addGoal);
             addSection(section("Goals", "target", goalsListBody, goalsToolbar), row++);
 
-            addSection(section("Today's schedule", "calendar", scheduleBody), row++);
+            JPanel scheduleToolbar = transparent(new FlowLayout(FlowLayout.RIGHT, 6, 0));
+            JButton openTimetable = Ui.ghost("Timetable", Icons.get("grid", 14));
+            openTimetable.addActionListener(e -> frame.navigate(AppConfig.PAGE_TIMETABLE));
+            scheduleToolbar.add(openTimetable);
+            addSection(section("Today's schedule", "calendar", scheduleBody, scheduleToolbar), row++);
         }
 
         JPanel taskToolbar = transparent(new FlowLayout(FlowLayout.RIGHT, 6, 0));
@@ -381,6 +385,13 @@ public class HomePanel extends JPanel implements Refreshable {
         String date = LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE, dd MMMM yyyy", new Locale("vi")));
         addAt(headerBody, Ui.subtitle(date), 1, 8, 0);
         addAt(headerBody, Ui.subtitle(summary(stats)), 2, 12, 0);
+        ScheduleOccurrence next = stats.getNextSchedule();
+        String nextText = next == null ? "No upcoming classes — open the timetable to plan your week."
+                : "Next class: " + text(next.getTitle(), "Untitled") + " · "
+                + DateUtils.format(next.getStart(), "HH:mm") + " · "
+                + text(next.getSubjectName(), "No subject")
+                + (next.getRoom() == null || next.getRoom().trim().isEmpty() ? "" : " · Room " + next.getRoom());
+        addAt(headerBody, Ui.subtitle(nextText), 3, 8, 0);
     }
 
     private String summary(DashboardStats stats) {
@@ -395,6 +406,9 @@ public class HomePanel extends JPanel implements Refreshable {
     private void buildOverview(DashboardStats stats) {
         overviewGrid.add(metric("Study time", DateUtils.duration(stats.getStudyMinutesToday()), "clock", -1));
         overviewGrid.add(metric("Sessions today", String.valueOf(stats.getSessionsToday()), "calendar", -1));
+        ScheduleOccurrence next = stats.getNextSchedule();
+        overviewGrid.add(metric("Next class", next == null ? "—" : DateUtils.format(next.getStart(), "HH:mm"),
+                "grid", -1));
         overviewGrid.add(metric("Tasks completed", String.valueOf(stats.getTasksCompletedToday()), "check", -1));
         overviewGrid.add(metric("Tasks open", String.valueOf(stats.getTasksOpenToday()), "list", -1));
         overviewGrid
@@ -592,6 +606,11 @@ public class HomePanel extends JPanel implements Refreshable {
                 getFont().deriveFont(Font.BOLD, 15f), ThemeManager.text()), 0, 0, 0);
         String detail = text(occurrence.getSubjectName(), "No subject")
                 + "  ·  " + DateUtils.timeRange(occurrence.getStart(), occurrence.getEnd());
+        if (occurrence.getRoom() != null && !occurrence.getRoom().trim().isEmpty()) {
+            detail += "  ·  Room " + occurrence.getRoom();
+        } else if (occurrence.getTeacher() != null && !occurrence.getTeacher().trim().isEmpty()) {
+            detail += "  ·  " + occurrence.getTeacher();
+        }
         addAt(top, wrappedLabel(detail, getFont().deriveFont(13f), ThemeManager.muted()), 1, 5, 0);
         info.add(top, BorderLayout.CENTER);
 

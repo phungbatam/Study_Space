@@ -12,6 +12,7 @@ public class DashboardStats {
     private int tasksOpenToday;
     private int completionRate;
     private List<ScheduleOccurrence> todaySchedules = new ArrayList<ScheduleOccurrence>();
+    private ScheduleOccurrence nextSchedule;
     private List<Task> todayTasks = new ArrayList<Task>();
     private List<Task> upcomingDeadlines = new ArrayList<Task>();
     private List<Goal> goals = new ArrayList<Goal>();
@@ -32,6 +33,8 @@ public class DashboardStats {
     public void setCompletionRate(int completionRate) { this.completionRate = completionRate; }
     public List<ScheduleOccurrence> getTodaySchedules() { return todaySchedules; }
     public void setTodaySchedules(List<ScheduleOccurrence> todaySchedules) { this.todaySchedules = todaySchedules; }
+    public ScheduleOccurrence getNextSchedule() { return nextSchedule; }
+    public void setNextSchedule(ScheduleOccurrence nextSchedule) { this.nextSchedule = nextSchedule; }
     public List<Task> getTodayTasks() { return todayTasks; }
     public void setTodayTasks(List<Task> todayTasks) { this.todayTasks = todayTasks; }
     public List<Task> getUpcomingDeadlines() { return upcomingDeadlines; }

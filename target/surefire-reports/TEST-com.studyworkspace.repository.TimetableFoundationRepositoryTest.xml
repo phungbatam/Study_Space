@@ -1,8 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://maven.apache.org/surefire/maven-surefire-plugin/xsd/surefire-test-report-3.0.xsd" version="3.0" name="com.studyworkspace.repository.TimetableFoundationRepositoryTest" time="0.072" tests="1" errors="0" skipped="0" failures="0">
+<testsuite xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://maven.apache.org/surefire/maven-surefire-plugin/xsd/surefire-test-report-3.0.xsd" version="3.0" name="com.studyworkspace.repository.TimetableFoundationRepositoryTest" time="0.098" tests="1" errors="0" skipped="0" failures="0">
   <properties>
     <property name="java.specification.version" value="26"/>
-    <property name="studyspace.build.number" value="0"/>
     <property name="sun.cpu.isalist" value="amd64"/>
     <property name="sun.jnu.encoding" value="Cp1252"/>
     <property name="sun.awt.enableExtraMouseButtons" value="true"/>
@@ -17,11 +16,11 @@
     <property name="sun.java.launcher" value="SUN_STANDARD"/>
     <property name="user.country" value="US"/>
     <property name="sun.boot.library.path" value="F:\JDK\jdk-26.0.1\bin"/>
-    <property name="sun.java.command" value="C:\Users\GS.TAM\AppData\Local\Temp\surefire17344810360869033151\surefirebooter-20261202173558804_3.jar C:\Users\GS.TAM\AppData\Local\Temp\surefire17344810360869033151 2026-12-02T17-35-58_565-jvmRun1 surefire-20261202173558804_1tmp surefire_0-20261202173558804_2tmp"/>
+    <property name="sun.java.command" value="C:\Users\GS.TAM\AppData\Local\Temp\surefire2400266268824525569\surefirebooter-20261203204323143_3.jar C:\Users\GS.TAM\AppData\Local\Temp\surefire2400266268824525569 2026-12-03T20-43-22_903-jvmRun1 surefire-20261203204323143_1tmp surefire_0-20261203204323143_2tmp"/>
     <property name="jdk.debug" value="release"/>
     <property name="surefire.test.class.path" value="D:\Tamination\target\test-classes;D:\Tamination\target\classes;C:\Users\GS.TAM\.m2\repository\com\formdev\flatlaf\3.4.1\flatlaf-3.4.1.jar;C:\Users\GS.TAM\.m2\repository\com\formdev\flatlaf-extras\3.4.1\flatlaf-extras-3.4.1.jar;C:\Users\GS.TAM\.m2\repository\com\github\weisj\jsvg\1.4.0\jsvg-1.4.0.jar;C:\Users\GS.TAM\.m2\repository\org\xerial\sqlite-jdbc\3.45.3.0\sqlite-jdbc-3.45.3.0.jar;C:\Users\GS.TAM\.m2\repository\org\slf4j\slf4j-api\1.7.36\slf4j-api-1.7.36.jar;C:\Users\GS.TAM\.m2\repository\net\i2p\crypto\eddsa\0.3.0\eddsa-0.3.0.jar;C:\Users\GS.TAM\.m2\repository\org\junit\jupiter\junit-jupiter\5.10.2\junit-jupiter-5.10.2.jar;C:\Users\GS.TAM\.m2\repository\org\junit\jupiter\junit-jupiter-api\5.10.2\junit-jupiter-api-5.10.2.jar;C:\Users\GS.TAM\.m2\repository\org\opentest4j\opentest4j\1.3.0\opentest4j-1.3.0.jar;C:\Users\GS.TAM\.m2\repository\org\junit\platform\junit-platform-commons\1.10.2\junit-platform-commons-1.10.2.jar;C:\Users\GS.TAM\.m2\repository\org\apiguardian\apiguardian-api\1.1.2\apiguardian-api-1.1.2.jar;C:\Users\GS.TAM\.m2\repository\org\junit\jupiter\junit-jupiter-params\5.10.2\junit-jupiter-params-5.10.2.jar;C:\Users\GS.TAM\.m2\repository\org\junit\jupiter\junit-jupiter-engine\5.10.2\junit-jupiter-engine-5.10.2.jar;C:\Users\GS.TAM\.m2\repository\org\junit\platform\junit-platform-engine\1.10.2\junit-platform-engine-1.10.2.jar;"/>
     <property name="sun.cpu.endian" value="little"/>
-    <property name="user.home" value="C:\Users\GS.TAM\AppData\Local\Temp\studyspace-test9552433183884075991"/>
+    <property name="user.home" value="C:\Users\GS.TAM\AppData\Local\Temp\studyspace-test5758637006957554612"/>
     <property name="user.language" value="en"/>
     <property name="java.specification.vendor" value="Oracle Corporation"/>
     <property name="java.version.date" value="2026-04-21"/>
@@ -30,12 +29,10 @@
     <property name="basedir" value="D:\Tamination"/>
     <property name="java.vm.compressedOopsMode" value="Zero based"/>
     <property name="line.separator" value="&#10;"/>
-    <property name="studyspace.install.type" value="windows-installer"/>
     <property name="java.vm.specification.vendor" value="Oracle Corporation"/>
     <property name="java.specification.name" value="Java Platform API Specification"/>
-    <property name="surefire.real.class.path" value="C:\Users\GS.TAM\AppData\Local\Temp\surefire17344810360869033151\surefirebooter-20261202173558804_3.jar"/>
+    <property name="surefire.real.class.path" value="C:\Users\GS.TAM\AppData\Local\Temp\surefire2400266268824525569\surefirebooter-20261203204323143_3.jar"/>
     <property name="user.script" value=""/>
-    <property name="studyspace.build.channel" value="stable"/>
     <property name="sun.management.compiler" value="HotSpot 64-Bit Tiered Compilers"/>
     <property name="java.runtime.version" value="26.0.1+8-34"/>
     <property name="user.name" value="GS.TAM"/>
@@ -44,9 +41,8 @@
     <property name="os.version" value="10.0"/>
     <property name="java.runtime.name" value="Java(TM) SE Runtime Environment"/>
     <property name="file.encoding" value="UTF-8"/>
-    <property name="studyspace.git.commit" value="unknown"/>
     <property name="java.vm.name" value="Java HotSpot(TM) 64-Bit Server VM"/>
-    <property name="studyspace.db" value="C:\Users\GS.TAM\AppData\Local\Temp\studyspace-test9552433183884075991\test.db"/>
+    <property name="studyspace.db" value="C:\Users\GS.TAM\AppData\Local\Temp\studyspace-test5758637006957554612\test.db"/>
     <property name="localRepository" value="C:\Users\GS.TAM\.m2\repository"/>
     <property name="java.vendor.url.bug" value="https://bugreport.java.com/bugreport/"/>
     <property name="java.io.tmpdir" value="C:\Users\GS.TAM\AppData\Local\Temp\"/>
@@ -56,7 +52,7 @@
     <property name="java.vm.specification.name" value="Java Virtual Machine Specification"/>
     <property name="sun.os.patch.level" value=""/>
     <property name="native.encoding" value="Cp1252"/>
-    <property name="java.library.path" value="F:\JDK\jdk-26.0.1\bin;C:\WINDOWS\Sun\Java\bin;C:\WINDOWS\system32;C:\WINDOWS;C:\Program Files (x86)\Common Files\Oracle\Java\java8path;C:\Program Files (x86)\Common Files\Oracle\Java\javapath;E:\Program File\VMWare\bin\;C:\WINDOWS\system32;C:\WINDOWS;C:\WINDOWS\System32\Wbem;C:\WINDOWS\System32\WindowsPowerShell\v1.0\;C:\WINDOWS\System32\OpenSSH\;C:\Program Files (x86)\NVIDIA Corporation\PhysX\Common;C:\Program Files\NVIDIA Corporation\NVIDIA app\NvDLISR;C:\Program Files\dotnet\;C:\Program Files\Neovim\bin;C:\Program Files\Git\cmd;C:\Program Files\nodejs\;C:\ProgramData\chocolatey\bin;C:\tools\php85;F:\JDK\jdk-26.0.1\bin;F:\composer;C:\Users\GS.TAM\Downloads\maven-mvnd-1.0.6-windows-amd64\maven-mvnd-1.0.6-windows-amd64\bin;F:\Program File\FREE PASCAL\bin\i386-Win32;F:\Program File\FREE PASCAL\bin\i386-win32;D:\AUREX\release\AUREX-0.2.0-Windows-x64\bin;C:\Program Files\WiX Toolset v7.0\bin\;C:\Program Files\WiX Toolset v5.0\bin\;C:\Users\GS.TAM\.local\bin;C:\Users\GS.TAM\AppData\Local\Programs\Python\Python313\Scripts\;C:\Users\GS.TAM\AppData\Local\Programs\Python\Python313\;C:\Users\GS.TAM\AppData\Local\Microsoft\WindowsApps;C:\Users\GS.TAM\AppData\Local\Microsoft\WinGet\Packages\Fastfetch-cli.Fastfetch_Microsoft.Winget.Source_8wekyb3d8bbwe;C:\Users\GS.TAM\AppData\Roaming\npm;C:\Users\GS.TAM\AppData\Local\Microsoft\WinGet\Packages\BurntSushi.ripgrep.MSVC_Microsoft.Winget.Source_8wekyb3d8bbwe\ripgrep-15.1.0-x86_64-pc-windows-msvc;C:\Users\GS.TAM\AppData\Local\Microsoft\WinGet\Packages\sharkdp.fd_Microsoft.Winget.Source_8wekyb3d8bbwe\fd-v10.4.2-x86_64-pc-windows-msvc;C:\Users\GS.TAM\AppData\Local\Microsoft\WinGet\Packages\zig.zig_Microsoft.Winget.Source_8wekyb3d8bbwe\zig-x86_64-windows-0.16.0;C:\Users\GS.TAM\AppData\Local\Microsoft\WinGet\Packages\BrechtSanders.WinLibs.POSIX.UCRT_Microsoft.Winget.Source_8wekyb3d8bbwe\mingw64\bin;F:\Program File\MilkTex\miktex\bin\x64\;C:\Users\GS.TAM\AppData\Roaming\Composer\vendor\bin;C:\Users\GS.TAM\AppData\Local\Microsoft\WinGet\Packages\Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe\ffmpeg-8.1.2-full_build\bin;C:\Users\GS.TAM\AppData\Local\Programs\Microsoft VS Code\bin;C:\Users\GS.TAM\AppData\Local\Programs\Microsoft VS Code\bin\copilot-shim;C:\Users\GS.TAM\.dotnet\tools;C:\Tools\apache-maven-3.9.16\bin;C:\Tools\apache-maven-3.10.2\bin;c:\Users\GS.TAM\.vscode\extensions\vscjava.vscode-java-debug-0.60.0\bundled\scripts\noConfigScripts;c:\Users\GS.TAM\AppData\Roaming\Code\User\globalStorage\github.copilot-chat\debugCommand;C:\Users\GS.TAM\AppData\Local\Programs\Microsoft VS Code\bin\copilot-shim;."/>
+    <property name="java.library.path" value="F:\JDK\jdk-26.0.1\bin;C:\WINDOWS\Sun\Java\bin;C:\WINDOWS\system32;C:\WINDOWS;C:\Program Files (x86)\Common Files\Oracle\Java\java8path;C:\Program Files (x86)\Common Files\Oracle\Java\javapath;E:\Program File\VMWare\bin\;C:\WINDOWS\system32;C:\WINDOWS;C:\WINDOWS\System32\Wbem;C:\WINDOWS\System32\WindowsPowerShell\v1.0\;C:\WINDOWS\System32\OpenSSH\;C:\Program Files (x86)\NVIDIA Corporation\PhysX\Common;C:\Program Files\NVIDIA Corporation\NVIDIA app\NvDLISR;C:\Program Files\dotnet\;C:\Program Files\Neovim\bin;C:\Program Files\Git\cmd;C:\Program Files\nodejs\;C:\ProgramData\chocolatey\bin;C:\tools\php85;F:\JDK\jdk-26.0.1\bin;F:\composer;C:\Users\GS.TAM\Downloads\maven-mvnd-1.0.6-windows-amd64\maven-mvnd-1.0.6-windows-amd64\bin;F:\Program File\FREE PASCAL\bin\i386-Win32;F:\Program File\FREE PASCAL\bin\i386-win32;D:\AUREX\release\AUREX-0.2.0-Windows-x64\bin;C:\Program Files\WiX Toolset v7.0\bin\;C:\Program Files\WiX Toolset v5.0\bin\;C:\Users\GS.TAM\.local\bin;C:\Users\GS.TAM\AppData\Local\Programs\Python\Python313\Scripts\;C:\Users\GS.TAM\AppData\Local\Programs\Python\Python313\;C:\Users\GS.TAM\AppData\Local\Microsoft\WindowsApps;C:\Users\GS.TAM\AppData\Local\Microsoft\WinGet\Packages\Fastfetch-cli.Fastfetch_Microsoft.Winget.Source_8wekyb3d8bbwe;C:\Users\GS.TAM\AppData\Roaming\npm;C:\Users\GS.TAM\AppData\Local\Microsoft\WinGet\Packages\BurntSushi.ripgrep.MSVC_Microsoft.Winget.Source_8wekyb3d8bbwe\ripgrep-15.1.0-x86_64-pc-windows-msvc;C:\Users\GS.TAM\AppData\Local\Microsoft\WinGet\Packages\sharkdp.fd_Microsoft.Winget.Source_8wekyb3d8bbwe\fd-v10.4.2-x86_64-pc-windows-msvc;C:\Users\GS.TAM\AppData\Local\Microsoft\WinGet\Packages\zig.zig_Microsoft.Winget.Source_8wekyb3d8bbwe\zig-x86_64-windows-0.16.0;C:\Users\GS.TAM\AppData\Local\Microsoft\WinGet\Packages\BrechtSanders.WinLibs.POSIX.UCRT_Microsoft.Winget.Source_8wekyb3d8bbwe\mingw64\bin;F:\Program File\MilkTex\miktex\bin\x64\;C:\Users\GS.TAM\AppData\Roaming\Composer\vendor\bin;C:\Users\GS.TAM\AppData\Local\Microsoft\WinGet\Packages\Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe\ffmpeg-8.1.2-full_build\bin;C:\Users\GS.TAM\AppData\Local\Programs\Microsoft VS Code\bin;C:\Users\GS.TAM\AppData\Local\Programs\Microsoft VS Code\bin\copilot-shim;C:\Users\GS.TAM\.dotnet\tools;C:\Tools\apache-maven-3.9.16\bin;C:\Tools\apache-maven-3.10.2\bin;."/>
     <property name="java.vm.info" value="mixed mode, sharing"/>
     <property name="stderr.encoding" value="Cp1252"/>
     <property name="java.vendor" value="Oracle Corporation"/>
@@ -65,5 +61,5 @@
     <property name="sun.io.unicode.encoding" value="UnicodeLittle"/>
     <property name="java.class.version" value="70.0"/>
   </properties>
-  <testcase name="persistsTimetableTaskOverridesAndNotificationJobs" classname="com.studyworkspace.repository.TimetableFoundationRepositoryTest" time="0.07"/>
+  <testcase name="persistsTimetableTaskOverridesAndNotificationJobs" classname="com.studyworkspace.repository.TimetableFoundationRepositoryTest" time="0.094"/>
 </testsuite>

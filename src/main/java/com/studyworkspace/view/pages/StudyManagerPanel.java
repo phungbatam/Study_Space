@@ -70,6 +70,14 @@ public class StudyManagerPanel extends JPanel implements Refreshable {
         }
     }
 
+    public void showSubject(String name) {
+        tabs.setSelectedIndex(0);
+        Component selected = tabs.getComponentAt(0);
+        if (selected instanceof SubjectsPanel) {
+            ((SubjectsPanel) selected).focusSubject(name);
+        }
+    }
+
     public void setTagFilter(String tagName) {
         Component selected = tabs.getSelectedComponent();
         if (selected instanceof TasksPanel) {
@@ -89,9 +97,10 @@ public class StudyManagerPanel extends JPanel implements Refreshable {
 
     private boolean isRelevant(String entity) {
         return DataEvents.SUBJECTS.equals(entity) || DataEvents.TASKS.equals(entity)
+                || DataEvents.DAILY_PLAN.equals(entity)
                 || DataEvents.GOALS.equals(entity) || DataEvents.SCHEDULES.equals(entity)
                 || DataEvents.DOCUMENTS.equals(entity) || DataEvents.FOLDERS.equals(entity)
                 || DataEvents.TAGS.equals(entity) || DataEvents.POMODORO.equals(entity)
-                || DataEvents.REMINDERS.equals(entity);
+                || DataEvents.REMINDERS.equals(entity) || DataEvents.TIMETABLES.equals(entity);
     }
 }

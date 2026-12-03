@@ -108,7 +108,8 @@ public final class AppContext {
         goalService = new GoalService(goalRepository, activityRepository, eventBus, taskService);
         folderService = new FolderService(folderRepository, activityRepository, eventBus);
         documentService = new DocumentService(documentRepository, folderRepository, activityRepository, eventBus, tagService);
-        statisticsService = new StatisticsService(dailyPlanService, taskService, sessionRepository, activityRepository, eventBus);
+        statisticsService = new StatisticsService(dailyPlanService, taskService, scheduleService, sessionRepository,
+                activityRepository, eventBus);
         musicService = new MusicService(settingsService, eventBus);
         updateManager = new UpdateManager(settingsService, eventBus);
         securityService = new SecurityService(settingsService);

@@ -71,10 +71,7 @@ public class NotificationService {
         }
         Desired desired = desiredTaskJob(task);
         if (desired == null) {
-            if (task.getReminderLeadMinutes() != null
-                    || (task.getDueAt() == null && task.getStartAt() == null)) {
-                cancel(existing, null);
-            }
+            cancel(existing, null);
             return;
         }
         Map<String, Desired> keep = new LinkedHashMap<String, Desired>();
@@ -273,14 +270,18 @@ public class NotificationService {
         }
         LocalDateTime target;
         NotificationKind kind;
-        if (task.getReminderReference() == ReminderReference.START && task.getStartAt() != null) {
+        if (task.getReminderReference() == ReminderReference.START) {
+            if (task.getStartAt() == null) {
+                return null;
+            }
             target = task.getStartAt();
             kind = NotificationKind.TASK_START;
-        } else if (task.getDueAt() != null) {
+        } else {
+            if (task.getDueAt() == null) {
+                return null;
+            }
             target = task.getDueAt();
             kind = NotificationKind.TASK_DEADLINE;
-        } else {
-            return null;
         }
         LocalDateTime fireAt = target.minusMinutes(taskLeadMinutes(task));
         if (fireAt.isBefore(LocalDateTime.now().minusMinutes(graceMinutes()))) {

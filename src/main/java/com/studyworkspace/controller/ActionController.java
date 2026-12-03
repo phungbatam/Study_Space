@@ -2,6 +2,7 @@ package com.studyworkspace.controller;
 
 import java.awt.Component;
 import java.time.LocalDate;
+import java.util.Collections;
 import java.util.List;
 
 import javax.swing.SwingWorker;
@@ -16,6 +17,8 @@ import com.studyworkspace.model.ScheduleStatus;
 import com.studyworkspace.model.Subject;
 import com.studyworkspace.model.Task;
 import com.studyworkspace.model.TaskStatus;
+import com.studyworkspace.model.Timetable;
+import com.studyworkspace.model.TimetablePeriod;
 import com.studyworkspace.service.ValidationException;
 import com.studyworkspace.view.MainFrame;
 import com.studyworkspace.view.dialogs.DetailAction;
@@ -35,6 +38,7 @@ import com.studyworkspace.view.dialogs.SubjectDialog;
 import com.studyworkspace.view.dialogs.SubjectMergeDialog;
 import com.studyworkspace.view.dialogs.TaskDetailDialog;
 import com.studyworkspace.view.dialogs.TaskDialog;
+import com.studyworkspace.view.dialogs.TimetableDialog;
 
 public class ActionController {
     private final AppContext context;
@@ -108,15 +112,66 @@ public class ActionController {
         }
     }
 
+    public void manageTimetable(Component parent) {
+        Timetable active = context.getTimetableService().findActive().orElse(null);
+        Timetable edited = TimetableDialog.open(parent, active);
+        if (edited != null) {
+            context.getTimetableService().save(edited);
+            notify(edited.isActive() ? "Timetable activated" : "Timetable saved");
+        }
+    }
+
+    public void addTimetableClass(Component parent, LocalDate date) {
+        Timetable active = context.getTimetableService().findActive().orElse(null);
+        if (active == null) {
+            active = new Timetable();
+            active.setName("My timetable");
+            active.setStartDate(LocalDate.now());
+            active.setEndDate(LocalDate.now().plusMonths(4));
+            active.setActive(true);
+            context.getTimetableService().save(active);
+        }
+        Integer timetableId = Integer.valueOf(active.getId());
+        List<TimetablePeriod> periods = active == null
+                ? Collections.<TimetablePeriod>emptyList() : context.getTimetableService().periods(active.getId());
+        Schedule schedule = ScheduleDialog.open(parent, null, date, timetableId, periods);
+        if (schedule != null) {
+            context.getScheduleService().save(schedule);
+            notify("Class added");
+        }
+    }
+
+    public void editTimetableClass(Component parent, Schedule schedule) {
+        Integer timetableId = schedule.getTimetableId();
+        List<TimetablePeriod> periods;
+        if (timetableId == null) {
+            Timetable active = context.getTimetableService().findActive().orElse(null);
+            timetableId = active == null ? null : Integer.valueOf(active.getId());
+        }
+        periods = timetableId == null
+                ? Collections.<TimetablePeriod>emptyList() : context.getTimetableService().periods(timetableId);
+        Schedule edited = ScheduleDialog.open(parent, schedule, null, timetableId, periods);
+        if (edited != null) {
+            context.getScheduleService().save(edited);
+            notify("Class updated");
+        }
+    }
+
     public void showScheduleDetail(Component parent, ScheduleOccurrence occurrence) {
         DetailAction action = ScheduleDetailDialog.open(parent, occurrence);
         if (action == null) {
             return;
         }
         switch (action) {
-            case EDIT:
-                editSchedule(parent, context.getScheduleService().findById(occurrence.getId()));
+            case EDIT: {
+                Schedule source = context.getScheduleService().findById(occurrence.getId());
+                if (source != null && source.getTimetableId() != null) {
+                    editTimetableClass(parent, source);
+                } else {
+                    editSchedule(parent, source);
+                }
                 break;
+            }
             case DELETE_SERIES:
                 if (Dialogs.confirm(parent, "Delete schedule", "Delete this schedule and all of its repetitions?")) {
                     context.getScheduleService().delete(occurrence.getId());

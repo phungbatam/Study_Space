@@ -43,6 +43,7 @@ public class Sidebar extends JPanel {
 
         navItems.put(AppConfig.PAGE_HOME, new NavItem("Home", "home"));
         navItems.put(AppConfig.PAGE_CALENDAR, new NavItem("Calendar", "calendar"));
+        navItems.put(AppConfig.PAGE_TIMETABLE, new NavItem("Timetable", "grid"));
         navItems.put(AppConfig.PAGE_STUDY, new NavItem("Study Manager", "study"));
         navItems.put(AppConfig.PAGE_FOCUS, new NavItem("Focus", "clock"));
         navItems.put(AppConfig.PAGE_INSIGHTS, new NavItem("Insights", "grid"));
