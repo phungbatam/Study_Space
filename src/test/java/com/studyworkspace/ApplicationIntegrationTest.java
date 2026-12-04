@@ -556,6 +556,66 @@ class ApplicationIntegrationTest {
     }
 
     @Test
+    void duplicateScheduleOccurrenceCreatesIndependentNextDayCopy() {
+        String suffix = String.valueOf(System.nanoTime());
+        LocalDateTime start = LocalDate.now().plusDays(6).atTime(9, 0);
+        Schedule schedule = new Schedule();
+        schedule.setTitle("Lab " + suffix);
+        schedule.setDescription("Original description");
+        schedule.setNotes("Series note");
+        schedule.setStart(start);
+        schedule.setEnd(start.plusMinutes(90));
+        schedule.setRecurrence(RecurrenceType.WEEKLY);
+        schedule.setPriority(Priority.HIGH);
+        schedule.setColor("#123456");
+        schedule.setRoom("B-101");
+        schedule.setTeacher("Ms. Lan");
+        context.getScheduleService().save(schedule);
+
+        ScheduleException override = new ScheduleException();
+        override.setOverrideTitle("Moved lab " + suffix);
+        override.setOverrideDescription("Moved description");
+        override.setOverrideNotes("Moved note");
+        override.setOverrideStart(start.plusHours(2));
+        override.setOverrideEnd(start.plusHours(3));
+        override.setOverrideRoom("C-202");
+        override.setOverrideTeacher("Mr. Minh");
+        override.setOverrideColor("#ABCDEF");
+        context.getScheduleService().setOccurrenceOverride(schedule.getId(), start, override);
+
+        ScheduleOccurrence edited = null;
+        for (ScheduleOccurrence occurrence : context.getScheduleService().occurrencesBetween(
+                start.minusDays(1), start.plusDays(1))) {
+            if (occurrence.getId() == schedule.getId() && occurrence.getOriginalStart().equals(start)) {
+                edited = occurrence;
+            }
+        }
+        assertNotNull(edited);
+
+        Schedule copy = context.getScheduleService().duplicateOccurrenceToNextDay(
+                schedule.getId(), edited.getOriginalStart());
+
+        assertTrue(copy.getId() != schedule.getId());
+        assertEquals("Moved lab " + suffix, copy.getTitle());
+        assertEquals("Moved description", copy.getDescription());
+        assertEquals("Moved note", copy.getNotes());
+        assertEquals(edited.getStart().plusDays(1), copy.getStart());
+        assertEquals(edited.getEnd().plusDays(1), copy.getEnd());
+        assertEquals("C-202", copy.getRoom());
+        assertEquals("Mr. Minh", copy.getTeacher());
+        assertEquals("#ABCDEF", copy.getColor());
+        assertEquals(Priority.HIGH, copy.getPriority());
+        assertEquals(ScheduleStatus.UPCOMING, copy.getStatus());
+        assertEquals(RecurrenceType.NONE, copy.getRecurrence());
+        assertNull(copy.getRecurrenceEnd());
+
+        Schedule source = context.getScheduleService().findById(schedule.getId());
+        assertEquals("Lab " + suffix, source.getTitle());
+        assertEquals(start, source.getStart());
+        assertEquals(RecurrenceType.WEEKLY, source.getRecurrence());
+    }
+
+    @Test
     void pinLockUsesHashedStorageAndVerifiesPin() {
         SecurityService security = context.getSecurityService();
         assertFalse(security.isEnabled());

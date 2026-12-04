@@ -75,6 +75,56 @@ public class ScheduleService {
         eventBus.publish(DataEvents.SCHEDULES);
     }
 
+    public Schedule duplicateOccurrenceToNextDay(int scheduleId, LocalDateTime occurrenceStart) {
+        Schedule source = findById(scheduleId);
+        LocalDateTime selected = occurrenceStart == null ? source.getStart() : occurrenceStart;
+        if (selected == null) {
+            throw new ValidationException("Occurrence start is required.");
+        }
+        ScheduleException exception = null;
+        for (ScheduleException candidate : repository.findExceptions(scheduleId)) {
+            if (selected.equals(candidate.getOccurrenceStart())) {
+                exception = candidate;
+                break;
+            }
+        }
+        if (exception != null && exception.isDeleted()) {
+            throw new ValidationException("Cannot duplicate a deleted occurrence.");
+        }
+        Duration length = Duration.between(source.getStart(), source.getEnd());
+        LocalDateTime start = effectiveStart(selected, exception).plusDays(1);
+        LocalDateTime end = effectiveEnd(selected, exception, length).plusDays(1);
+        Schedule copy = new Schedule();
+        copy.setSubjectId(exception != null && exception.getOverrideSubjectId() != null
+                ? exception.getOverrideSubjectId() : source.getSubjectId());
+        copy.setTitle(exception != null && exception.getOverrideTitle() != null
+                ? exception.getOverrideTitle() : source.getTitle());
+        copy.setDescription(exception != null && exception.getOverrideDescription() != null
+                ? exception.getOverrideDescription() : source.getDescription());
+        copy.setNotes(exception == null ? source.getNotes() : notesFor(exception, source));
+        copy.setStart(start);
+        copy.setEnd(end);
+        copy.setColor(exception != null && exception.getOverrideColor() != null
+                ? exception.getOverrideColor() : source.getColor());
+        copy.setPriority(source.getPriority());
+        copy.setStatus(ScheduleStatus.UPCOMING);
+        copy.setRecurrence(RecurrenceType.NONE);
+        copy.setInterval(1);
+        copy.setCustomDays("");
+        copy.setRecurrenceEnd(null);
+        copy.setTimetableId(source.getTimetableId());
+        copy.setRoom(exception != null && exception.getOverrideRoom() != null
+                ? exception.getOverrideRoom() : source.getRoom());
+        copy.setTeacher(exception != null && exception.getOverrideTeacher() != null
+                ? exception.getOverrideTeacher() : source.getTeacher());
+        copy.setPeriodStart(source.getPeriodStart());
+        copy.setPeriodEnd(source.getPeriodEnd());
+        Schedule saved = save(copy);
+        activityRepository.log("schedule", saved.getId(), "duplicated",
+                "Duplicated " + saved.getTitle() + " to next day");
+        return saved;
+    }
+
     public List<ScheduleOccurrence> occurrencesBetween(LocalDateTime from, LocalDateTime to) {
         List<ScheduleOccurrence> result = new ArrayList<ScheduleOccurrence>();
         for (Schedule schedule : repository.findAll()) {

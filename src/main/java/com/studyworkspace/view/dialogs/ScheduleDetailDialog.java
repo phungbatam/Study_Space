@@ -80,12 +80,13 @@ public final class ScheduleDetailDialog {
         }
 
         private JPanel buildButtons() {
-            JPanel buttons = new JPanel(new java.awt.GridLayout(1, 6, 8, 0));
+            JPanel buttons = new JPanel(new java.awt.GridLayout(2, 4, 8, 8));
             buttons.setOpaque(false);
             buttons.setBorder(BorderFactory.createCompoundBorder(
                     BorderFactory.createMatteBorder(1, 0, 0, 0, ThemeManager.border()),
                     new EmptyBorder(12, 16, 12, 16)));
             buttons.add(actionButton("Edit", DetailAction.EDIT, true));
+            buttons.add(actionButton("Duplicate +1 day", DetailAction.DUPLICATE_OCCURRENCE, false));
             buttons.add(actionButton("Edit status/notes", DetailAction.EDIT_OCCURRENCE, false));
             buttons.add(actionButton("Toggle complete", DetailAction.TOGGLE_COMPLETE, false));
             buttons.add(actionButton("Delete occurrence", DetailAction.DELETE_OCCURRENCE, false));

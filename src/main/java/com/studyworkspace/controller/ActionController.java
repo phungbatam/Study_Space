@@ -172,6 +172,11 @@ public class ActionController {
                 }
                 break;
             }
+            case DUPLICATE_OCCURRENCE:
+                context.getScheduleService().duplicateOccurrenceToNextDay(occurrence.getId(),
+                        occurrence.getOriginalStart());
+                notify("Schedule duplicated to next day");
+                break;
             case DELETE_SERIES:
                 if (Dialogs.confirm(parent, "Delete schedule", "Delete this schedule and all of its repetitions?")) {
                     context.getScheduleService().delete(occurrence.getId());
