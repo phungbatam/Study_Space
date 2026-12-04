@@ -70,6 +70,7 @@ import com.studyworkspace.service.ValidationException;
 import com.studyworkspace.service.YouTubeAudioPlayer;
 import com.studyworkspace.service.YouTubeSearchService;
 import com.studyworkspace.service.YouTubeSearchService.Video;
+import com.studyworkspace.service.update.VersionInfo;
 import com.studyworkspace.view.components.Icons;
 import com.studyworkspace.view.dialogs.FormDialog;
 
@@ -662,7 +663,7 @@ class ApplicationIntegrationTest {
         Path path = context.getExportService().exportWorkspaceJson();
         assertTrue(Files.exists(path));
         String json = new String(Files.readAllBytes(path), StandardCharsets.UTF_8);
-        assertTrue(json.contains("\"version\": \"4.0.3\""));
+        assertTrue(json.contains("\"version\": \"" + VersionInfo.version() + "\""));
         assertTrue(json.contains("JSON export marker"));
         assertFalse(json.contains(",\n}"));
     }
