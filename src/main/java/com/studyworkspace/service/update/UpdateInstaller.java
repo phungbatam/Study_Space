@@ -68,13 +68,10 @@ public final class UpdateInstaller {
         if (!Files.isRegularFile(updaterJar)) {
             throw new IOException("Updater component is missing from this installation");
         }
-        String runtime = System.getProperty("java.home", "");
-        String launcher = System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).contains("win")
-                ? "javaw.exe" : "java";
-        Path javaExecutable = Paths.get(runtime, "bin", launcher);
-        if (!Files.isExecutable(javaExecutable)) {
-            javaExecutable = Paths.get(runtime, "bin", "java");
-        }
+        String javaHome = System.getProperty("java.home", "");
+        Path javaExecutable = UpdaterLauncher.resolveJava(installDir,
+                javaHome.trim().isEmpty() ? null : Paths.get(javaHome),
+                System.getProperty("os.name", ""));
         Path root = updateRoot();
         Files.createDirectories(root);
         Path request = root.resolve("update-request.json");
@@ -93,8 +90,7 @@ public final class UpdateInstaller {
         Files.write(request, json.getBytes(StandardCharsets.UTF_8),
                 StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE);
         Files.deleteIfExists(statusFile());
-        new ProcessBuilder(javaExecutable.toString(), "-jar", updaterJar.toAbsolutePath().toString(),
-                request.toAbsolutePath().toString()).start();
+        UpdaterLauncher.start(javaExecutable, updaterJar, request);
     }
 
     public static Status consumeStatus() {

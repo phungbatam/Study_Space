@@ -73,6 +73,22 @@ echo Creating app image...
 "%JPACKAGE%" --type app-image --name StudySpace --app-version %APP_VERSION% --vendor "StudySpace" --input "%STAGE%" --main-jar study-manager.jar --main-class com.studyworkspace.app.Main --icon "%PROJECT_DIR%\src\main\resources\icons\app.ico" --dest "%IMAGE_ROOT%" --java-options "-Dfile.encoding=UTF-8" --java-options "-Dsun.stdout.encoding=UTF-8" --java-options "-Dsun.stderr.encoding=UTF-8"
 if errorlevel 1 exit /b 1
 
+echo Adding Java launcher to bundled runtime...
+if not exist "%IMAGE_ROOT%\StudySpace\runtime\bin" (
+    echo Bundled runtime directory is missing.
+    exit /b 1
+)
+copy /y "%JDK_DIR%\bin\java.exe" "%IMAGE_ROOT%\StudySpace\runtime\bin\java.exe" >nul
+if errorlevel 1 (
+    echo Bundled java.exe is missing from %JDK_DIR%\bin.
+    exit /b 1
+)
+copy /y "%JDK_DIR%\bin\javaw.exe" "%IMAGE_ROOT%\StudySpace\runtime\bin\javaw.exe" >nul
+if errorlevel 1 (
+    echo Bundled javaw.exe is missing from %JDK_DIR%\bin.
+    exit /b 1
+)
+
 echo Signing application executable...
 powershell -NoProfile -ExecutionPolicy Bypass -File "%PROJECT_DIR%\scripts\sign-windows.ps1" -Files "%IMAGE_ROOT%\StudySpace\StudySpace.exe"
 if errorlevel 1 exit /b 1
