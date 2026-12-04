@@ -8,6 +8,11 @@ if not defined APP_BUILD_NUMBER set "APP_BUILD_NUMBER=0"
 if not defined APP_BUILD_CHANNEL set "APP_BUILD_CHANNEL=stable"
 if not defined APP_GIT_COMMIT set "APP_GIT_COMMIT=unknown"
 
+if not defined STUDYSPACE_UPDATE_SIGNING_KEY if not defined APP_SIGNING_KEY (
+    echo Update manifest signing key is required. Set STUDYSPACE_UPDATE_SIGNING_KEY.
+    exit /b 1
+)
+
 set "JDK_DIR="
 if defined STUDYSPACE_JDK set "JDK_DIR=%STUDYSPACE_JDK%"
 if not defined JDK_DIR if defined JAVA_HOME set "JDK_DIR=%JAVA_HOME%"
@@ -32,6 +37,10 @@ if not defined ISCC (
     echo Inno Setup 6 or newer not found.
     exit /b 1
 )
+
+echo Verifying Maven plugin configuration...
+powershell -NoProfile -ExecutionPolicy Bypass -File "%PROJECT_DIR%\scripts\verify-maven-config.ps1" -RepoRoot "%PROJECT_DIR%"
+if errorlevel 1 exit /b 1
 
 echo Building jars...
 call mvn -q clean package -Dstudyspace.build.number=%APP_BUILD_NUMBER% -Dstudyspace.build.channel=%APP_BUILD_CHANNEL% -Dstudyspace.git.commit=%APP_GIT_COMMIT% -Dstudyspace.install.type=windows-installer
@@ -84,12 +93,12 @@ echo Creating update package and manifest...
 powershell -NoProfile -ExecutionPolicy Bypass -File "%PROJECT_DIR%\scripts\create-update-package.ps1" -AppImage "%IMAGE_ROOT%" -Version "%APP_VERSION%" -OutDir "%PROJECT_DIR%\dist"
 if errorlevel 1 exit /b 1
 
-powershell -NoProfile -ExecutionPolicy Bypass -Command ^
-  "$m = Get-Content -LiteralPath '%PROJECT_DIR%\dist\latest.json' -Raw; " ^
-  "if ($m -notmatch '\"signature\"\s*:') { " ^
-  "  if ($env:REQUIRE_UPDATE_SIGNING -eq '1') { Write-Error 'latest.json is unsigned and REQUIRE_UPDATE_SIGNING=1'; exit 1 } " ^
-  "  Write-Warning 'latest.json is unsigned; in-app updates will be rejected until it is signed with the matching private key.' " ^
-  "} else { Write-Host 'latest.json signature present.' }"
+echo Signing update manifest...
+powershell -NoProfile -ExecutionPolicy Bypass -File "%PROJECT_DIR%\scripts\sign-release.ps1" -Manifest "%PROJECT_DIR%\dist\latest.json" -RepoRoot "%PROJECT_DIR%"
+if errorlevel 1 exit /b 1
+
+echo Verifying signed update manifest...
+powershell -NoProfile -ExecutionPolicy Bypass -File "%PROJECT_DIR%\scripts\verify-release.ps1" -Manifest "%PROJECT_DIR%\dist\latest.json" -ZipPath "%PROJECT_DIR%\dist\StudySpace-Update.zip" -SetupPath "%PROJECT_DIR%\dist\StudySpace-Setup.exe" -RepoRoot "%PROJECT_DIR%"
 if errorlevel 1 exit /b 1
 
 echo Built: %PROJECT_DIR%\dist\StudySpace-Setup.exe

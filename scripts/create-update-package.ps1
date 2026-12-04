@@ -84,27 +84,5 @@ $json = $manifest | ConvertTo-Json -Depth 6
 $manifestPath = Join-Path $OutDir 'latest.json'
 [System.IO.File]::WriteAllText($manifestPath, $json, (New-Object System.Text.UTF8Encoding($false)))
 
-$signScript = Join-Path $PSScriptRoot 'sign-release.ps1'
-$signingKey = $env:STUDYSPACE_UPDATE_SIGNING_KEY
-if (-not $signingKey) { $signingKey = $env:APP_SIGNING_KEY }
-if ($signingKey -and (Test-Path -LiteralPath $signScript)) {
-    & $signScript -Manifest $manifestPath -RepoRoot (Split-Path -Parent $PSScriptRoot)
-    if ($LASTEXITCODE -ne 0) { throw "Update manifest signing failed with exit code $LASTEXITCODE" }
-} elseif (-not $signingKey) {
-    Write-Warning 'STUDYSPACE_UPDATE_SIGNING_KEY not set; latest.json was generated without a signature.'
-}
-
-$checksumLines = @()
-foreach ($name in @('StudySpace-Setup.exe', 'StudySpace-Update.zip', 'latest.json')) {
-    $path = Join-Path $OutDir $name
-    if (Test-Path -LiteralPath $path) {
-        $sum = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()
-        $checksumLines += "$sum  $name"
-    }
-}
-if ($checksumLines.Count -gt 0) {
-    [System.IO.File]::WriteAllLines((Join-Path $OutDir 'SHA256SUMS.txt'), $checksumLines,
-        (New-Object System.Text.UTF8Encoding($false)))
-}
 Write-Output "UPDATE_ZIP=$zip"
 Write-Output "UPDATE_SHA256=$hash"
