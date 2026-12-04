@@ -6,7 +6,7 @@
 
     <groupId>com.studyworkspace</groupId>
     <artifactId>personal-study-manager</artifactId>
-    <version>4.0.0</version>
+    <version>4.0.3</version>
     <packaging>jar</packaging>
     <name>StudySpace V4</name>
     <description>Desktop workspace for study planning and personal document library</description>

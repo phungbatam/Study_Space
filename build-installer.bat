@@ -39,7 +39,7 @@ if errorlevel 1 exit /b 1
 
 set "APP_VERSION="
 for /f "usebackq tokens=1,* delims==" %%A in ("%PROJECT_DIR%\target\classes\version.properties") do if "%%A"=="version" set "APP_VERSION=%%B"
-if not defined APP_VERSION set "APP_VERSION=4.0.0"
+if not defined APP_VERSION set "APP_VERSION=4.0.3"
 if defined STUDYSPACE_VERSION if not "%APP_VERSION%"=="%STUDYSPACE_VERSION%" (
     echo Version mismatch: expected %STUDYSPACE_VERSION%, built %APP_VERSION%.
     exit /b 1
@@ -82,6 +82,14 @@ if errorlevel 1 exit /b 1
 
 echo Creating update package and manifest...
 powershell -NoProfile -ExecutionPolicy Bypass -File "%PROJECT_DIR%\scripts\create-update-package.ps1" -AppImage "%IMAGE_ROOT%" -Version "%APP_VERSION%" -OutDir "%PROJECT_DIR%\dist"
+if errorlevel 1 exit /b 1
+
+powershell -NoProfile -ExecutionPolicy Bypass -Command ^
+  "$m = Get-Content -LiteralPath '%PROJECT_DIR%\dist\latest.json' -Raw; " ^
+  "if ($m -notmatch '\"signature\"\s*:') { " ^
+  "  if ($env:REQUIRE_UPDATE_SIGNING -eq '1') { Write-Error 'latest.json is unsigned and REQUIRE_UPDATE_SIGNING=1'; exit 1 } " ^
+  "  Write-Warning 'latest.json is unsigned; in-app updates will be rejected until it is signed with the matching private key.' " ^
+  "} else { Write-Host 'latest.json signature present.' }"
 if errorlevel 1 exit /b 1
 
 echo Built: %PROJECT_DIR%\dist\StudySpace-Setup.exe

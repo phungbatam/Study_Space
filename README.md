@@ -4,7 +4,7 @@ StudySpace là ứng dụng quản lý học tập cá nhân chạy trên máy t
 
 StudySpace không yêu cầu tài khoản, không đồng bộ đám mây và không gửi dữ liệu đi đâu khác. Mọi dữ liệu đều nằm trong thư mục người dùng trên chính máy bạn.
 
-Phiên bản hiện tại được đọc từ `version.properties` do Maven tạo ra (hiện là **V4.0.0**) và hiển thị đồng nhất ở tiêu đề, Settings và JSON export. Dữ liệu và schema SQLite không đổi, nên có thể nâng cấp trực tiếp từ V1.1.0. Ứng dụng đã hỗ trợ tự kiểm tra và tự cập nhật từ GitHub Releases.
+Phiên bản hiện tại được đọc từ `version.properties` do Maven tạo ra (hiện là **V4.0.3**) và hiển thị đồng nhất ở tiêu đề, Settings và JSON export. Dữ liệu và schema SQLite không đổi, nên có thể nâng cấp trực tiếp từ V1.1.0. Ứng dụng đã hỗ trợ tự kiểm tra và tự cập nhật từ GitHub Releases.
 
 ---
 

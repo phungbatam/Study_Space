@@ -122,7 +122,8 @@ SHA-256 and a positive size.
    of the publisher.
 4. **Fail closed** — if no public key is configured, if the release is unsigned,
    if the key id is unknown, or if the signature is invalid, installation is
-   refused. A UI warning explains why.
+   refused. The UI reports distinct diagnostics: missing public key, missing
+   signature, invalid signature, hash mismatch, and download failure.
 5. **Private key isolation** — the private key is never packaged. It is supplied
    to the build only through the GitHub Actions secret `UPDATE_SIGNING_KEY`
    (or a local environment variable / external file).

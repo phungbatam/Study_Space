@@ -81,7 +81,18 @@ $manifest = [ordered]@{
     )
 }
 $json = $manifest | ConvertTo-Json -Depth 6
-[System.IO.File]::WriteAllText((Join-Path $OutDir 'latest.json'), $json, (New-Object System.Text.UTF8Encoding($false)))
+$manifestPath = Join-Path $OutDir 'latest.json'
+[System.IO.File]::WriteAllText($manifestPath, $json, (New-Object System.Text.UTF8Encoding($false)))
+
+$signScript = Join-Path $PSScriptRoot 'sign-release.ps1'
+$signingKey = $env:STUDYSPACE_UPDATE_SIGNING_KEY
+if (-not $signingKey) { $signingKey = $env:APP_SIGNING_KEY }
+if ($signingKey -and (Test-Path -LiteralPath $signScript)) {
+    & $signScript -Manifest $manifestPath -RepoRoot (Split-Path -Parent $PSScriptRoot)
+    if ($LASTEXITCODE -ne 0) { throw "Update manifest signing failed with exit code $LASTEXITCODE" }
+} elseif (-not $signingKey) {
+    Write-Warning 'STUDYSPACE_UPDATE_SIGNING_KEY not set; latest.json was generated without a signature.'
+}
 
 $checksumLines = @()
 foreach ($name in @('StudySpace-Setup.exe', 'StudySpace-Update.zip', 'latest.json')) {

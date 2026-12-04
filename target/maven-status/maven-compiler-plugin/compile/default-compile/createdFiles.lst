@@ -113,9 +113,11 @@ com\studyworkspace\view\dialogs\FolderPickerDialog.class
 com\studyworkspace\config\ConfigType.class
 com\studyworkspace\database\DbWork.class
 com\studyworkspace\view\pages\TasksPanel$DueRenderer.class
+com\studyworkspace\view\pages\TasksPanel$StartRenderer.class
 com\studyworkspace\model\NotificationJob.class
 com\studyworkspace\view\dialogs\FormDialog$1.class
 com\studyworkspace\view\pages\MusicPanel$2.class
+com\studyworkspace\view\pages\TasksPanel$PlanRenderer.class
 com\studyworkspace\view\pages\InsightsPanel$StudyHeatmap$HeatmapGrid$2.class
 com\studyworkspace\updater\UpdaterMain$2.class
 com\studyworkspace\service\update\UpdateInfo$1.class
@@ -212,6 +214,7 @@ com\studyworkspace\view\pages\SettingsPanel$ScrollablePanel.class
 com\studyworkspace\database\DbConsumer.class
 com\studyworkspace\view\pages\TasksPanel$NotesRenderer.class
 com\studyworkspace\repository\ScheduleRepository.class
+com\studyworkspace\view\dialogs\ScheduleDialog$PeriodOption.class
 com\studyworkspace\view\dialogs\QuickTaskDialog$QuickTaskForm.class
 com\studyworkspace\view\pages\SettingsPanel$11.class
 com\studyworkspace\view\pages\MusicPanel$TrackRenderer.class
@@ -224,6 +227,7 @@ com\studyworkspace\service\update\Json$1.class
 com\studyworkspace\view\dialogs\QuickTaskDialog.class
 com\studyworkspace\config\ConfigurationWatcher.class
 com\studyworkspace\view\dialogs\FolderRequest.class
+com\studyworkspace\view\pages\TimetablePanel$Placement.class
 com\studyworkspace\service\update\UpdateSignature$Config.class
 com\studyworkspace\view\dialogs\ScheduleOccurrenceDialog$Form.class
 com\studyworkspace\view\pages\ConfigurationCenterPanel$8.class
@@ -276,6 +280,7 @@ com\studyworkspace\view\pages\ConfigurationCenterPanel$1.class
 com\studyworkspace\config\ConfigurationManager.class
 com\studyworkspace\database\Migrations.class
 com\studyworkspace\service\MusicService$Ambient.class
+com\studyworkspace\view\pages\TimetablePanel$ColumnSpan.class
 com\studyworkspace\view\pages\TasksPanel$1.class
 com\studyworkspace\model\ScheduleStatus.class
 com\studyworkspace\service\update\VersionInfo.class
@@ -301,6 +306,8 @@ com\studyworkspace\service\NotificationService.class
 com\studyworkspace\config\AppConfigBridge.class
 com\studyworkspace\repository\ActivityRepository.class
 com\studyworkspace\view\dialogs\DialogControls$2.class
+com\studyworkspace\view\pages\TimetablePanel$WeekCanvas$1.class
+com\studyworkspace\view\dialogs\TimetableDialog$TimetableForm.class
 com\studyworkspace\view\pages\MusicPanel.class
 com\studyworkspace\view\pages\TasksPanel$3.class
 com\studyworkspace\service\update\UpdateManager$DownloadCallback.class
@@ -320,6 +327,7 @@ com\studyworkspace\view\dialogs\UpdateDialog$1.class
 com\studyworkspace\config\ConfigurationManager$2.class
 com\studyworkspace\view\dialogs\FormDialog.class
 com\studyworkspace\view\pages\SubjectsPanel$ProgressRenderer.class
+com\studyworkspace\view\pages\TimetablePanel$2.class
 com\studyworkspace\view\pages\LibraryPanel$2.class
 com\studyworkspace\controller\ActionController$1.class
 com\studyworkspace\view\dialogs\StudyGoalDialog$GoalForm.class
@@ -357,22 +365,27 @@ com\studyworkspace\view\dialogs\DocumentDetailDialog$DetailDialog.class
 com\studyworkspace\service\update\Json$Parser.class
 com\studyworkspace\model\ReminderStatus.class
 com\studyworkspace\config\plugin\ThemeRegistry.class
+com\studyworkspace\view\pages\TasksPanel$6.class
 com\studyworkspace\view\pages\LibraryPanel$3.class
 com\studyworkspace\config\ConfigTree.class
 com\studyworkspace\view\MainFrame$1.class
 com\studyworkspace\service\MusicService$State.class
 com\studyworkspace\service\StatisticsService.class
 com\studyworkspace\view\components\Ui$2.class
+com\studyworkspace\view\dialogs\TimetableDialog.class
 com\studyworkspace\database\MigrationBackup.class
 com\studyworkspace\view\dialogs\QuickFindDialog$QuickFind.class
 com\studyworkspace\view\components\NavButton$1.class
+com\studyworkspace\view\pages\TimetablePanel$TimetableEventBlock.class
 com\studyworkspace\model\Schedule.class
+com\studyworkspace\view\pages\TimetablePanel.class
 com\studyworkspace\app\Main.class
 com\studyworkspace\service\update\UpdateDownloader$Source.class
 com\studyworkspace\config\JsonFileProvider$1.class
 com\studyworkspace\model\SeriesEditMode.class
 com\studyworkspace\view\pages\InsightsPanel$1.class
 com\studyworkspace\view\dialogs\SecurityDialog$SetForm.class
+com\studyworkspace\view\pages\TasksPanel$7.class
 com\studyworkspace\view\dialogs\CommandPaletteDialog$1.class
 com\studyworkspace\view\pages\ConfigurationCenterPanel$4.class
 com\studyworkspace\view\pages\InsightsPanel$MinutesChart$1.class
@@ -380,6 +393,7 @@ com\studyworkspace\command\CommandRegistry$Scored.class
 com\studyworkspace\view\components\Ui$1.class
 com\studyworkspace\view\dialogs\FolderPickerDialog$PickerDialog$1.class
 com\studyworkspace\view\pages\ConfigurationCenterPanel.class
+com\studyworkspace\view\pages\TimetablePanel$WeekCanvas.class
 com\studyworkspace\view\dialogs\KeyCaptureDialog.class
 com\studyworkspace\view\dialogs\TimetableDialog$1.class
 com\studyworkspace\view\dialogs\CommandPaletteDialog.class
@@ -397,8 +411,10 @@ com\studyworkspace\view\dialogs\GoalDialog.class
 com\studyworkspace\model\Priority.class
 com\studyworkspace\model\DailyPlan.class
 com\studyworkspace\service\update\UpdateSignature$State.class
+com\studyworkspace\view\pages\TimetablePanel$3.class
 com\studyworkspace\service\update\UpdateManager.class
 com\studyworkspace\view\pages\SettingsPanel$10.class
+com\studyworkspace\view\pages\TimetablePanel$LoadRequest.class
 com\studyworkspace\view\dialogs\QuickFindDialog$QuickFind$1.class
 com\studyworkspace\config\ConfigurationValidator$1.class
 com\studyworkspace\view\pages\InsightsPanel.class
@@ -412,6 +428,7 @@ com\studyworkspace\service\DocumentService.class
 com\studyworkspace\view\pages\SettingsPanel$12.class
 com\studyworkspace\config\plugin\PluginConfigStore$2.class
 com\studyworkspace\view\pages\CalendarPanel$EventBlock.class
+com\studyworkspace\view\pages\TimetablePanel$1.class
 com\studyworkspace\config\ConfigurationWatcher$Listener.class
 com\studyworkspace\view\MainFrame$3.class
 com\studyworkspace\service\update\UpdateDownloader.class

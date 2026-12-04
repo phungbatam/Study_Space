@@ -6,8 +6,22 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
+$expectedKeyId = 'studyspace-release-v1'
+$requireSigning = $env:REQUIRE_UPDATE_SIGNING -eq '1'
+
 if (-not $KeyId) {
-    $KeyId = 'studyspace-release'
+    if ($requireSigning) {
+        throw "STUDYSPACE_UPDATE_KEY_ID is required when REQUIRE_UPDATE_SIGNING=1."
+    }
+    $KeyId = $expectedKeyId
+}
+
+$KeyId = $KeyId.Trim()
+if (-not $KeyId) {
+    throw "A non-empty Key ID is required."
+}
+if ($requireSigning -and $KeyId -ne $expectedKeyId) {
+    throw "Invalid Key ID for production release. Expected '$expectedKeyId'."
 }
 
 $manifestPath = if ([System.IO.Path]::IsPathRooted($Manifest)) { $Manifest } else { Join-Path $RepoRoot $Manifest }
@@ -25,6 +39,9 @@ $java = if ($env:JAVA_HOME) { Join-Path $env:JAVA_HOME 'bin\java.exe' } else { '
 $secret = $env:STUDYSPACE_UPDATE_SIGNING_KEY
 if (-not $secret) { $secret = $env:APP_SIGNING_KEY }
 if (-not $secret) {
+    if ($requireSigning) {
+        throw "STUDYSPACE_UPDATE_SIGNING_KEY is required when REQUIRE_UPDATE_SIGNING=1."
+    }
     throw "No signing key supplied. Set STUDYSPACE_UPDATE_SIGNING_KEY (or APP_SIGNING_KEY)."
 }
 

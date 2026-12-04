@@ -662,7 +662,7 @@ class ApplicationIntegrationTest {
         Path path = context.getExportService().exportWorkspaceJson();
         assertTrue(Files.exists(path));
         String json = new String(Files.readAllBytes(path), StandardCharsets.UTF_8);
-        assertTrue(json.contains("\"version\": \"4.0.0\""));
+        assertTrue(json.contains("\"version\": \"4.0.3\""));
         assertTrue(json.contains("JSON export marker"));
         assertFalse(json.contains(",\n}"));
     }

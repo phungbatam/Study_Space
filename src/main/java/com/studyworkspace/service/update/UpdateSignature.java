@@ -29,6 +29,7 @@ public final class UpdateSignature {
     public enum State {
         VERIFIED,
         UNVERIFIED,
+        MISSING_SIGNATURE,
         NOT_CONFIGURED,
         UNSUPPORTED
     }
@@ -88,25 +89,31 @@ public final class UpdateSignature {
                     "Update signing key is not configured. This build cannot verify release signatures.");
         }
         if (!info.hasSignature()) {
-            return new Result(State.UNVERIFIED,
-                    "This release is not signed. It cannot be installed.");
+            return new Result(State.MISSING_SIGNATURE,
+                    "Release metadata is missing a signature. It cannot be installed.");
         }
         if (!ALGORITHM.equalsIgnoreCase(info.signatureAlgorithm())) {
-            return new Result(State.UNSUPPORTED, "Unsupported update signature algorithm.");
+            return new Result(State.UNSUPPORTED, "Unsupported update signature algorithm: "
+                    + info.signatureAlgorithm() + ".");
         }
         if (!keyId.trim().equals(info.signatureKeyId())) {
-            return new Result(State.UNVERIFIED, "Update signature was produced by an unknown key.");
+            return new Result(State.UNVERIFIED, "Update signature was produced by an unknown key (expected "
+                    + keyId.trim() + ", found " + info.signatureKeyId() + ").");
         }
         byte[] signature;
         byte[] publicKey;
         try {
-            signature = Base64.getDecoder().decode(info.signature());
             publicKey = Base64.getDecoder().decode(publicKeyBase64.trim());
         } catch (IllegalArgumentException e) {
-            return new Result(State.UNVERIFIED, "Update signature or public key is not valid Base64.");
+            return new Result(State.NOT_CONFIGURED, "Embedded update public key is not valid Base64.");
         }
         if (publicKey.length != 32) {
-            return new Result(State.UNSUPPORTED, "Update public key has an invalid length.");
+            return new Result(State.NOT_CONFIGURED, "Embedded update public key has an invalid length.");
+        }
+        try {
+            signature = Base64.getDecoder().decode(info.signature());
+        } catch (IllegalArgumentException e) {
+            return new Result(State.UNVERIFIED, "Update signature is not valid Base64.");
         }
         if (signature.length != 64) {
             return new Result(State.UNVERIFIED, "Update signature has an invalid length.");
@@ -133,12 +140,14 @@ public final class UpdateSignature {
         switch (result.state()) {
             case VERIFIED:
                 return "Verified";
+            case MISSING_SIGNATURE:
+                return "Missing signature";
             case NOT_CONFIGURED:
                 return "Signing key not configured";
             case UNSUPPORTED:
                 return "Unsupported";
             default:
-                return "Unverified";
+                return "Invalid signature";
         }
     }
 
@@ -151,6 +160,53 @@ public final class UpdateSignature {
         } catch (Exception e) {
             System.err.println("Cannot read update signing configuration: " + e.getMessage());
         }
-        return new Config(properties.getProperty("keyId"), properties.getProperty("publicKey"));
+        String keyId = firstNonBlank(
+                System.getProperty("studyspace.update.publicKeyId"),
+                System.getenv("STUDYSPACE_UPDATE_PUBLIC_KEY_ID"),
+                properties.getProperty("keyId"));
+        String publicKey = firstNonBlank(
+                System.getProperty("studyspace.update.publicKey"),
+                System.getenv("STUDYSPACE_UPDATE_PUBLIC_KEY"),
+                properties.getProperty("publicKey"));
+        String keyFile = firstNonBlank(
+                System.getProperty("studyspace.update.publicKeyFile"),
+                System.getenv("STUDYSPACE_UPDATE_PUBLIC_KEY_FILE"));
+        if ((!hasText(keyId) || !hasText(publicKey)) && hasText(keyFile)) {
+            Config fileConfig = loadFromFile(keyFile);
+            if (!hasText(keyId)) {
+                keyId = fileConfig.keyId;
+            }
+            if (!hasText(publicKey)) {
+                publicKey = fileConfig.publicKey;
+            }
+        }
+        return new Config(keyId, publicKey);
+    }
+
+    private static Config loadFromFile(String path) {
+        try (InputStream input = java.nio.file.Files.newInputStream(java.nio.file.Paths.get(path))) {
+            Properties properties = new Properties();
+            properties.load(input);
+            return new Config(properties.getProperty("keyId"), properties.getProperty("publicKey"));
+        } catch (Exception e) {
+            System.err.println("Cannot read update signing key file: " + e.getMessage());
+            return new Config("", "");
+        }
+    }
+
+    private static String firstNonBlank(String... values) {
+        if (values == null) {
+            return "";
+        }
+        for (String value : values) {
+            if (hasText(value)) {
+                return value.trim();
+            }
+        }
+        return "";
+    }
+
+    private static boolean hasText(String value) {
+        return value != null && !value.trim().isEmpty();
     }
 }

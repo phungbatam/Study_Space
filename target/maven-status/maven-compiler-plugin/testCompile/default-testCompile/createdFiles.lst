@@ -11,9 +11,11 @@ com\studyworkspace\ApplicationIntegrationTest$1.class
 com\studyworkspace\config\plugin\TestPlugin$2.class
 com\studyworkspace\database\MigrationV9Test.class
 com\studyworkspace\ConfigurationSystemTest$1.class
+com\studyworkspace\view\pages\TimetablePanelTest.class
 com\studyworkspace\ApplicationIntegrationTest.class
 com\studyworkspace\service\update\UpdateDownloaderTest.class
 com\studyworkspace\UpdateSystemTest.class
+com\studyworkspace\repository\TaskPlannerRepositoryTest.class
 com\studyworkspace\service\update\UpdateDownloaderTest$1$1.class
 com\studyworkspace\service\update\UpdateDownloaderTest$2$1.class
 com\studyworkspace\UpdateSystemTest$1.class

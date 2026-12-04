@@ -14,6 +14,7 @@ jobs:
     env:
       STUDYSPACE_UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
       STUDYSPACE_UPDATE_KEY_ID: ${{ vars.UPDATE_SIGNING_KEY_ID }}
+      REQUIRE_UPDATE_SIGNING: '1'
       WINDOWS_SIGNING_PFX_BASE64: ${{ secrets.WINDOWS_SIGNING_PFX_BASE64 }}
       WINDOWS_SIGNING_PFX_PASSWORD: ${{ secrets.WINDOWS_SIGNING_PFX_PASSWORD }}
       STUDYSPACE_WINDOWS_TIMESTAMP_URL: ${{ vars.WINDOWS_TIMESTAMP_URL }}
@@ -33,6 +34,21 @@ jobs:
 
       - name: Install Inno Setup
         run: choco install innosetup -y --no-progress
+
+      - name: Require update signing configuration
+        shell: pwsh
+        run: |
+          $expectedKeyId = 'studyspace-release-v1'
+          if (-not $env:STUDYSPACE_UPDATE_SIGNING_KEY) {
+            throw 'UPDATE_SIGNING_KEY secret is required for tagged production releases.'
+          }
+          if (-not $env:STUDYSPACE_UPDATE_KEY_ID) {
+            throw 'UPDATE_SIGNING_KEY_ID variable is required for tagged production releases.'
+          }
+          if ($env:STUDYSPACE_UPDATE_KEY_ID.Trim() -ne $expectedKeyId) {
+            throw "UPDATE_SIGNING_KEY_ID must equal '$expectedKeyId'."
+          }
+          "REQUIRE_UPDATE_SIGNING=1" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
       - name: Prepare Windows code-signing certificate
         shell: pwsh
@@ -57,7 +73,7 @@ jobs:
           $rawTag = '${{ github.ref_name }}'
           $version = $rawTag.TrimStart('v')
           $pom = Get-Content -LiteralPath 'pom.xml' -Raw
-          $updated = [regex]::Replace($pom, '<version>4\.0\.0</version>', "<version>$version</version>", 1)
+          $updated = [regex]::Replace($pom, '<version>[^<]+</version>', "<version>$version</version>", 1)
           if ($updated -eq $pom -and $version -ne '4.0.0') {
             throw 'Could not update the project version in pom.xml.'
           }
@@ -77,14 +93,40 @@ jobs:
         run: call build-installer.bat
 
       - name: Sign update metadata
-        if: env.STUDYSPACE_UPDATE_SIGNING_KEY != ''
         shell: pwsh
         run: ./scripts/sign-release.ps1 -Manifest dist/latest.json
 
-      - name: Warn about unsigned release
-        if: env.STUDYSPACE_UPDATE_SIGNING_KEY == ''
+      - name: Verify signed update manifest
         shell: pwsh
-        run: Write-Warning 'UPDATE_SIGNING_KEY is not configured; the update manifest is unsigned and in-app updates will be rejected.'
+        run: |
+          $manifestPath = Join-Path $pwd 'dist/latest.json'
+          $zipPath = Join-Path $pwd 'dist/StudySpace-Update.zip'
+          $setupPath = Join-Path $pwd 'dist/StudySpace-Setup.exe'
+          $expectedKeyId = 'studyspace-release-v1'
+          if (-not (Test-Path -LiteralPath $manifestPath)) { throw 'dist/latest.json is missing' }
+          if (-not (Test-Path -LiteralPath $zipPath)) { throw 'dist/StudySpace-Update.zip is missing' }
+          if (-not (Test-Path -LiteralPath $setupPath)) { throw 'dist/StudySpace-Setup.exe is missing' }
+
+          $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
+          if ($null -eq $manifest.signature) { throw 'Release manifest signature is missing' }
+          if ($manifest.signature.algorithm -ne 'Ed25519') { throw "Unexpected signature algorithm: $($manifest.signature.algorithm)" }
+          if ($manifest.signature.keyId -ne $expectedKeyId) { throw "Unexpected signature keyId: $($manifest.signature.keyId)" }
+          if (-not $manifest.signature.value) { throw 'Signature value is missing' }
+
+          $jar = Join-Path $pwd 'target/study-manager.jar'
+          $java = if ($env:JAVA_HOME) { Join-Path $env:JAVA_HOME 'bin/java.exe' } else { 'java' }
+          $pub = (Join-Path $env:RUNNER_TEMP 'update-public.key')
+          [System.IO.File]::WriteAllText($pub, 'jjr5i7NmdYMlLhd7lWSMDDgYHO8SGSBmbLnFKKgoXKs=', (New-Object System.Text.UTF8Encoding($false)))
+          & $java -cp $jar com.studyworkspace.tools.ReleaseSigner verify $manifestPath $expectedKeyId $pub
+          if ($LASTEXITCODE -ne 0) { throw 'ReleaseSigner verification failed' }
+
+          $zipAsset = $manifest.assets | Where-Object { $_.name -eq 'StudySpace-Update.zip' } | Select-Object -First 1
+          if ($null -eq $zipAsset) { throw 'Manifest does not contain StudySpace-Update.zip asset' }
+          $actualHash = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+          $actualSize = (Get-Item -LiteralPath $zipPath).Length
+          if ($zipAsset.sha256.ToLowerInvariant() -ne $actualHash) { throw "SHA-256 mismatch: manifest=$($zipAsset.sha256) actual=$actualHash" }
+          if ([long]$zipAsset.size -ne [long]$actualSize) { throw "Size mismatch: manifest=$($zipAsset.size) actual=$actualSize" }
+          Write-Host 'Signed update manifest verified.'
 
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v2

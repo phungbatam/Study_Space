@@ -639,6 +639,8 @@ public class SettingsPanel extends JPanel implements Refreshable {
             downloadUpdateButton.setEnabled(canDownload);
             if (!signature.verified() && !manager.busy()) {
                 updateStatusValue.setText(signature.message());
+            } else if (!available.hasUpdatePackage() && !manager.busy()) {
+                updateStatusValue.setText("Release metadata does not contain a verified update package.");
             }
         } else {
             updateLatestValue.setText("Not checked");

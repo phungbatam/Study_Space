@@ -39,11 +39,12 @@ public final class UpdateVerifier {
 
     public static void verify(Path file, String expected) throws IOException {
         if (expected == null || !expected.trim().matches("[a-fA-F0-9]{64}")) {
-            throw new IOException("Release metadata does not contain a valid SHA-256 checksum");
+            throw new IOException("Hash mismatch: release metadata does not contain a valid SHA-256 checksum");
         }
         String actual = sha256(file);
         if (!actual.equalsIgnoreCase(expected.trim())) {
-            throw new IOException("Checksum mismatch: download was not verified");
+            throw new IOException("Hash mismatch: expected " + expected.trim().toLowerCase(java.util.Locale.ROOT)
+                    + " but got " + actual + ". The update package may have been modified or corrupted.");
         }
     }
 

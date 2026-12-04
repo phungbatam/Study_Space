@@ -95,7 +95,8 @@ public final class UpdateDialog extends JDialog {
         addRow(details, row++, "Release date", formatDate(info.publishedAt()));
         addRow(details, row++, "Download size", info.updateAsset() == null
                 ? "Unavailable" : UpdateManager.formatSize(info.updateAsset().size()));
-        addRow(details, row++, "Signature", UpdateSignature.statusLabel(manager.signature(info)));
+        UpdateSignature.Result signatureResult = manager.signature(info);
+        addRow(details, row++, "Signature", UpdateSignature.statusLabel(signatureResult));
         card.add(details, BorderLayout.NORTH);
 
         JTextArea notes = new JTextArea(info.notes().isEmpty() ? "No release notes were provided." : info.notes());
@@ -125,17 +126,15 @@ public final class UpdateDialog extends JDialog {
         actions.add(updateButton);
         root.add(actions, BorderLayout.SOUTH);
 
-        if (!UpdateInstaller.supported() || !info.hasUpdatePackage()) {
+        if (!UpdateInstaller.supported()) {
             updateButton.setEnabled(false);
-            status.setText(UpdateInstaller.supported()
-                    ? "Release metadata does not contain a verified update package."
-                    : "In-place updates are available in the installed version only.");
-        } else {
-            UpdateSignature.Result signature = manager.signature(info);
-            if (!signature.verified()) {
-                updateButton.setEnabled(false);
-                status.setText(signature.message());
-            }
+            status.setText("In-place updates are available in the installed version only.");
+        } else if (!signatureResult.verified()) {
+            updateButton.setEnabled(false);
+            status.setText(signatureResult.message());
+        } else if (!info.hasUpdatePackage()) {
+            updateButton.setEnabled(false);
+            status.setText("Release metadata does not contain a verified update package.");
         }
         laterButton.addActionListener(e -> {
             manager.snooze(info);

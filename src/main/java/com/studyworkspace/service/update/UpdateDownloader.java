@@ -48,14 +48,14 @@ public final class UpdateDownloader {
 
     public Path download(UpdateInfo.Asset asset, Path targetDir, Progress progress) throws IOException {
         if (asset == null) {
-            throw new IOException("The release does not contain an update package");
+            throw new IOException("Download failure: the release does not contain an update package");
         }
         UpdateUrls.requireTrusted(asset.url());
         if (!asset.verified()) {
-            throw new IOException("Release metadata does not contain a valid SHA-256 checksum");
+            throw new IOException("Hash mismatch: release metadata does not contain a valid SHA-256 checksum");
         }
         if (asset.size() <= 0 || asset.size() > MAX_DOWNLOAD) {
-            throw new IOException("Update package has an invalid declared size");
+            throw new IOException("Download failure: update package has an invalid declared size");
         }
         cancelled = false;
         Files.createDirectories(targetDir);
@@ -66,7 +66,7 @@ public final class UpdateDownloader {
         try {
             long remoteLength = source.length();
             if (remoteLength > 0 && Math.abs(remoteLength - asset.size()) > Math.max(1024L, asset.size() / 20L)) {
-                throw new IOException("Update download size does not match release metadata");
+                throw new IOException("Download failure: update size does not match release metadata");
             }
             long total = remoteLength > 0 ? remoteLength : asset.size();
             long downloaded = 0;
@@ -80,14 +80,14 @@ public final class UpdateDownloader {
                     }
                     downloaded += read;
                     if (downloaded > MAX_DOWNLOAD) {
-                        throw new IOException("Update download exceeded the allowed size");
+                        throw new IOException("Download failure: update download exceeded the allowed size");
                     }
                     output.write(buffer, 0, read);
                     report(progress, downloaded, total);
                 }
             }
             if (downloaded != asset.size()) {
-                throw new IOException("Update download is incomplete");
+                throw new IOException("Download failure: update download is incomplete");
             }
             Files.move(partial, finalPath, StandardCopyOption.REPLACE_EXISTING);
             report(progress, downloaded, downloaded);
@@ -97,7 +97,7 @@ public final class UpdateDownloader {
                 Files.deleteIfExists(partial);
             } catch (IOException ignored) {
             }
-            throw e;
+            throw downloadFailure(e);
         } finally {
             source.close();
         }
@@ -115,11 +115,11 @@ public final class UpdateDownloader {
         try {
             int status = connection.getResponseCode();
             if (status < 200 || status >= 300) {
-                throw new IOException("Update download returned HTTP " + status);
+                throw new IOException("Download failure: update download returned HTTP " + status);
             }
         } catch (IOException e) {
             connection.disconnect();
-            throw e;
+            throw downloadFailure(e);
         }
         return new Source() {
             @Override
@@ -143,5 +143,18 @@ public final class UpdateDownloader {
         if (progress != null) {
             progress.update(downloaded, total);
         }
+    }
+
+    private static IOException downloadFailure(IOException e) {
+        String message = e.getMessage();
+        if (message == null || message.trim().isEmpty()) {
+            return new IOException("Download failure: unable to download the update package", e);
+        }
+        if (message.startsWith("Download failure:") || message.startsWith("Hash mismatch:")
+                || "Update download was cancelled".equals(message)
+                || message.contains("Untrusted or non-HTTPS update URL")) {
+            return e;
+        }
+        return new IOException("Download failure: " + message, e);
     }
 }

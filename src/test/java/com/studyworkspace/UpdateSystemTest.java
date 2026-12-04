@@ -110,7 +110,26 @@ class UpdateSystemTest {
         String actual = UpdateVerifier.sha256(file);
         assertEquals(64, actual.length());
         assertDoesNotThrow(() -> UpdateVerifier.verify(file, actual));
-        assertThrows(IOException.class, () -> UpdateVerifier.verify(file, SHA_256));
+        IOException mismatch = assertThrows(IOException.class, () -> UpdateVerifier.verify(file, SHA_256));
+        assertTrue(mismatch.getMessage().startsWith("Hash mismatch:"));
+    }
+
+    @Test
+    void modifiedUpdatePackageIsRejectedByHash(@TempDir Path directory) throws Exception {
+        EdDSANamedCurveSpecHolder keys = new EdDSANamedCurveSpecHolder();
+        String keyId = "test-release-key";
+        Path manifest = directory.resolve("latest.json");
+        Files.write(manifest, unsignedManifest("4.1.0", "Improvements").getBytes(StandardCharsets.UTF_8));
+        ReleaseSigner.signManifest(manifest, keyId, keys.privateKeyBase64);
+        UpdateInfo signed = UpdateInfo.fromLatestJson(new String(Files.readAllBytes(manifest), StandardCharsets.UTF_8));
+        assertTrue(UpdateSignature.verify(signed, keyId, keys.publicKeyBase64).verified());
+
+        Path pkg = directory.resolve("StudySpace-Update.zip");
+        Files.write(pkg, "original".getBytes(StandardCharsets.UTF_8));
+        String originalHash = UpdateVerifier.sha256(pkg);
+        Files.write(pkg, "tampered".getBytes(StandardCharsets.UTF_8));
+        IOException mismatch = assertThrows(IOException.class, () -> UpdateVerifier.verify(pkg, originalHash));
+        assertTrue(mismatch.getMessage().contains("Hash mismatch"));
     }
 
     @Test
@@ -195,12 +214,18 @@ class UpdateSystemTest {
                         StandardCharsets.UTF_8));
         assertFalse(UpdateSignature.verify(tampered, keyId, keys.publicKeyBase64).verified());
 
-        assertFalse(UpdateSignature.verify(signed, "unknown-key", keys.publicKeyBase64).verified());
-        assertEquals(UpdateSignature.State.NOT_CONFIGURED,
-                UpdateSignature.verify(signed, "", "").state());
-        assertEquals(UpdateSignature.State.UNVERIFIED,
-                UpdateSignature.verify(UpdateInfo.fromLatestJson(unsignedManifest("4.1.0", "Notes")),
-                        keyId, keys.publicKeyBase64).state());
+        UpdateSignature.Result unknownKey = UpdateSignature.verify(signed, "unknown-key", keys.publicKeyBase64);
+        assertFalse(unknownKey.verified());
+        assertTrue(unknownKey.message().contains("unknown key"));
+
+        UpdateSignature.Result missingKey = UpdateSignature.verify(signed, "", "");
+        assertEquals(UpdateSignature.State.NOT_CONFIGURED, missingKey.state());
+        assertTrue(missingKey.message().contains("not configured"));
+
+        UpdateSignature.Result missingSignature = UpdateSignature.verify(
+                UpdateInfo.fromLatestJson(unsignedManifest("4.1.0", "Notes")), keyId, keys.publicKeyBase64);
+        assertEquals(UpdateSignature.State.MISSING_SIGNATURE, missingSignature.state());
+        assertTrue(missingSignature.message().toLowerCase().contains("missing a signature"));
     }
 
     private static String unsignedManifest(String version, String notes) {
