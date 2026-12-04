@@ -97,6 +97,7 @@ public class TasksPanel extends JPanel implements Refreshable {
     private final JLabel countLabel = Ui.subtitle("");
     private final JButton addButton = Ui.primary("Add task", Icons.get("plus", 16, Color.WHITE));
     private final JButton editButton = Ui.ghost("Edit", Icons.get("edit", 16));
+    private final JButton duplicateButton = Ui.ghost("Duplicate", Icons.get("copy", 16));
     private final JButton deleteButton = Ui.ghost("Delete", Icons.get("trash", 16));
     private final JButton toggleButton = Ui.ghost("Toggle complete", Icons.get("check", 16));
     private final JButton detailButton = Ui.ghost("Detail", Icons.get("info", 16));
@@ -204,6 +205,14 @@ public class TasksPanel extends JPanel implements Refreshable {
                 actions.editTask(this, task);
             }
         });
+        duplicateButton.addActionListener(e -> {
+            Task task = selectedTask();
+            if (task != null) {
+                context.getTaskService().duplicate(task.getId());
+                actions.notify("Task duplicated");
+                refresh();
+            }
+        });
         deleteButton.addActionListener(e -> {
             Task task = selectedTask();
             if (task != null && Dialogs.confirm(this, "Delete task",
@@ -265,7 +274,7 @@ public class TasksPanel extends JPanel implements Refreshable {
         controls.add(Box.createVerticalStrut(8));
         controls.add(Ui.toolbar(priorityFilter, deadlineFilter, tagFilter));
         controls.add(Box.createVerticalStrut(8));
-        controls.add(Ui.toolbar(addButton, editButton, deleteButton, toggleButton, detailButton,
+        controls.add(Ui.toolbar(addButton, editButton, duplicateButton, deleteButton, toggleButton, detailButton,
                 moveTodayButton, rescheduleButton));
 
         RoundPanel tableCard = Ui.card();
@@ -501,6 +510,7 @@ public class TasksPanel extends JPanel implements Refreshable {
         Task task = selectedTask();
         boolean selected = task != null;
         editButton.setEnabled(selected);
+        duplicateButton.setEnabled(selected);
         deleteButton.setEnabled(selected);
         toggleButton.setEnabled(selected);
         detailButton.setEnabled(selected);

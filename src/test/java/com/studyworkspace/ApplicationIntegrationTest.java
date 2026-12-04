@@ -47,6 +47,7 @@ import com.studyworkspace.model.NotificationKind;
 import com.studyworkspace.model.NotificationStatus;
 import com.studyworkspace.model.PomodoroMode;
 import com.studyworkspace.model.PomodoroSession;
+import com.studyworkspace.model.Priority;
 import com.studyworkspace.model.RecurrenceType;
 import com.studyworkspace.model.Reminder;
 import com.studyworkspace.model.ReminderReference;
@@ -362,6 +363,61 @@ class ApplicationIntegrationTest {
 
         context.getTaskService().setStatus(task.getId(), TaskStatus.COMPLETED);
         assertEquals(before + 1, context.getTaskService().findAll().size());
+        context.getTagService().delete(tagId);
+    }
+
+    @Test
+    void duplicateTaskCopiesFieldsTagsAndReminderButResetsProgress() {
+        String name = "Duplicate-" + System.nanoTime();
+        int tagId = context.getTagService().create(name, "#6366F1");
+        LocalDateTime due = LocalDateTime.now().plusDays(4).withMinute(0).withSecond(0).withNano(0);
+        Task task = new Task();
+        task.setTitle(name);
+        task.setDescription("Description");
+        task.setNotes("Notes");
+        task.setPriority(Priority.HIGH);
+        task.setDueAt(due);
+        task.setPlanDate(due.toLocalDate());
+        task.setStartAt(due.minusHours(1));
+        task.setRecurrence(RecurrenceType.WEEKLY);
+        task.setInterval(2);
+        task.setCustomDays("MO,WE");
+        task.setRecurrenceEnd(due.toLocalDate().plusMonths(1));
+        task.setRemindBeforeMinutes(Integer.valueOf(30));
+        task.setReminderLeadMinutes(Integer.valueOf(45));
+        task.setReminderReference(ReminderReference.START);
+        context.getTaskService().save(task);
+        context.getTagService().setTaskTags(task.getId(), Collections.singletonList(Integer.valueOf(tagId)));
+        context.getReminderService().setForTask(task.getId(), due, Integer.valueOf(45));
+        context.getTaskService().setStatus(task.getId(), TaskStatus.COMPLETED);
+
+        Task copy = context.getTaskService().duplicate(task.getId());
+
+        assertTrue(copy.getId() != task.getId());
+        assertEquals(task.getTitle(), copy.getTitle());
+        assertEquals(task.getDescription(), copy.getDescription());
+        assertEquals(task.getNotes(), copy.getNotes());
+        assertEquals(task.getPriority(), copy.getPriority());
+        assertEquals(task.getDueAt(), copy.getDueAt());
+        assertEquals(task.getPlanDate(), copy.getPlanDate());
+        assertEquals(task.getStartAt(), copy.getStartAt());
+        assertEquals(task.getRecurrence(), copy.getRecurrence());
+        assertEquals(task.getInterval(), copy.getInterval());
+        assertEquals(task.getCustomDays(), copy.getCustomDays());
+        assertEquals(task.getRecurrenceEnd(), copy.getRecurrenceEnd());
+        assertEquals(task.getReminderLeadMinutes(), copy.getReminderLeadMinutes());
+        assertEquals(task.getReminderReference(), copy.getReminderReference());
+        assertEquals(TaskStatus.NOT_STARTED, copy.getStatus());
+        assertNull(copy.getCompletedAt());
+        assertNotNull(copy.getCreatedAt());
+        assertEquals(1, context.getTagService().tagsForTask(copy.getId()).size());
+        assertEquals(Integer.valueOf(45), context.getReminderService().leadForTask(copy.getId()));
+
+        for (Task item : context.getTaskService().findAll()) {
+            if (item.getTitle().equals(name)) {
+                context.getTaskService().delete(item.getId());
+            }
+        }
         context.getTagService().delete(tagId);
     }
 

@@ -107,6 +107,41 @@ public class TaskService {
         return task;
     }
 
+    public Task duplicate(int id) {
+        Task source = findById(id);
+        Task copy = new Task();
+        copy.setSubjectId(source.getSubjectId());
+        copy.setTitle(source.getTitle());
+        copy.setDescription(source.getDescription());
+        copy.setNotes(source.getNotes());
+        copy.setPriority(source.getPriority());
+        copy.setDueAt(source.getDueAt());
+        copy.setRecurrence(source.getRecurrence());
+        copy.setInterval(source.getInterval());
+        copy.setCustomDays(source.getCustomDays());
+        copy.setRecurrenceEnd(source.getRecurrenceEnd());
+        copy.setPlanDate(source.getPlanDate());
+        copy.setStartAt(source.getStartAt());
+        copy.setRemindBeforeMinutes(source.getRemindBeforeMinutes());
+        copy.setReminderLeadMinutes(source.getReminderLeadMinutes());
+        copy.setReminderReference(source.getReminderReference());
+        save(copy);
+        List<Integer> tagIds = new ArrayList<Integer>();
+        for (Tag tag : tagService.tagsForTask(source.getId())) {
+            tagIds.add(Integer.valueOf(tag.getId()));
+        }
+        if (!tagIds.isEmpty()) {
+            tagService.setTaskTags(copy.getId(), tagIds);
+        }
+        Integer leadMinutes = reminderService.leadForTask(source.getId());
+        if (leadMinutes == null) {
+            leadMinutes = source.getRemindBeforeMinutes();
+        }
+        reminderService.setForTask(copy.getId(), copy.getDueAt(), leadMinutes);
+        activityRepository.log("task", copy.getId(), "duplicated", "Duplicated task from #" + source.getId());
+        return copy;
+    }
+
     public Task moveToDate(int id, LocalDate date) {
         if (date == null) {
             throw new ValidationException("Plan date is required.");
