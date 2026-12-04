@@ -73,9 +73,24 @@ jobs:
           $rawTag = '${{ github.ref_name }}'
           $version = $rawTag.TrimStart('v')
           $pom = Get-Content -LiteralPath 'pom.xml' -Raw
-          $updated = [regex]::Replace($pom, '<version>[^<]+</version>', "<version>$version</version>", 1)
-          if ($updated -eq $pom -and $version -ne '4.0.0') {
-            throw 'Could not update the project version in pom.xml.'
+          $projectPattern = '(?<prefix><groupId>com\.studyworkspace</groupId>\s*<artifactId>personal-study-manager</artifactId>\s*<version>)(?<version>[^<]+)(?<suffix></version>)'
+          $projectRegex = [System.Text.RegularExpressions.Regex]::new($projectPattern)
+          $updated = $projectRegex.Replace($pom, {
+            param($match)
+            $match.Groups['prefix'].Value + $version + $match.Groups['suffix'].Value
+          }, 1)
+          $projectVersionMatch = [regex]::Match($updated, $projectPattern)
+          if (-not $projectVersionMatch.Success) {
+            throw 'Could not find the project version in pom.xml.'
+          }
+          $actualProjectVersion = $projectVersionMatch.Groups['version'].Value
+          if ($actualProjectVersion -ne $version) {
+            throw "Project version is '$actualProjectVersion', expected '$version'."
+          }
+          $resourcesPattern = '(?s)<artifactId>maven-resources-plugin</artifactId>\s*<version>([^<]+)</version>'
+          $resourcesMatch = [regex]::Match($updated, $resourcesPattern)
+          if (-not $resourcesMatch.Success -or $resourcesMatch.Groups[1].Value -ne '3.5.0') {
+            throw 'maven-resources-plugin must remain pinned to 3.5.0.'
           }
           [System.IO.File]::WriteAllText((Join-Path $pwd 'pom.xml'), $updated, (New-Object System.Text.UTF8Encoding($false)))
           "STUDYSPACE_VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
