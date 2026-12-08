@@ -31,7 +31,7 @@ public final class HabitDialog {
         private final Habit existing;
         private final JTextField name = new JTextField();
         private final JTextArea description = new JTextArea(4, 20);
-        private final JSpinner target = new JSpinner(new SpinnerNumberModel(7, 1, 999, 1));
+        private final JSpinner target = new JSpinner(new SpinnerNumberModel(7, 1, 7, 1));
         private final JCheckBox archived = new JCheckBox(com.studyworkspace.i18n.Messages.tr("Archived"));
         private Habit result;
 

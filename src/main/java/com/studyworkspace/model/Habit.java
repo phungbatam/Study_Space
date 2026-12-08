@@ -26,7 +26,7 @@ public class Habit {
     public String getIcon() { return icon; }
     public void setIcon(String icon) { this.icon = (icon == null || icon.trim().isEmpty()) ? "check" : icon; }
     public int getTargetPerWeek() { return targetPerWeek; }
-    public void setTargetPerWeek(int targetPerWeek) { this.targetPerWeek = Math.max(1, targetPerWeek); }
+    public void setTargetPerWeek(int targetPerWeek) { this.targetPerWeek = Math.max(1, Math.min(7, targetPerWeek)); }
     public boolean isArchived() { return archived; }
     public void setArchived(boolean archived) { this.archived = archived; }
     public LocalDateTime getCreatedAt() { return createdAt; }

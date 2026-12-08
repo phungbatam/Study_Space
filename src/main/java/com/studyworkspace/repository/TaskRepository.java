@@ -29,7 +29,7 @@ public class TaskRepository extends JdbcRepository {
 
     public List<Task> findAll(Connection connection) throws SQLException {
         try (PreparedStatement ps = connection.prepareStatement(SELECT + " ORDER BY t.due_at IS NULL, t.due_at")) {
-            return collect(ps);
+            return collect(ps, connection);
         }
     }
 
@@ -42,7 +42,7 @@ public class TaskRepository extends JdbcRepository {
                 " WHERE t.due_at BETWEEN ? AND ? ORDER BY t.due_at")) {
             ps.setString(1, DateUtils.toStorage(from));
             ps.setString(2, DateUtils.toStorage(to));
-            return collect(ps);
+            return collect(ps, connection);
         }
     }
 
@@ -54,7 +54,7 @@ public class TaskRepository extends JdbcRepository {
         try (PreparedStatement ps = connection.prepareStatement(SELECT +
                 " WHERE t.plan_date = ? ORDER BY t.start_at IS NULL, t.start_at, t.due_at IS NULL, t.due_at")) {
             ps.setString(1, DateUtils.toStorage(date));
-            return collect(ps);
+            return collect(ps, connection);
         }
     }
 
@@ -70,7 +70,7 @@ public class TaskRepository extends JdbcRepository {
                 " WHERE t.due_at >= ? AND t.due_at < ? ORDER BY t.due_at")) {
             ps.setString(1, DateUtils.toStorage(date.atStartOfDay()));
             ps.setString(2, DateUtils.toStorage(date.plusDays(1).atStartOfDay()));
-            return collect(ps);
+            return collect(ps, connection);
         }
     }
 
@@ -81,7 +81,7 @@ public class TaskRepository extends JdbcRepository {
     public List<Task> findUnplanned(Connection connection) throws SQLException {
         try (PreparedStatement ps = connection.prepareStatement(SELECT +
                 " WHERE t.plan_date IS NULL ORDER BY t.due_at IS NULL, t.due_at, t.id")) {
-            return collect(ps);
+            return collect(ps, connection);
         }
     }
 
@@ -94,7 +94,7 @@ public class TaskRepository extends JdbcRepository {
                 " WHERE t.due_at IS NOT NULL AND t.due_at < ? " +
                 "AND t.status NOT IN ('COMPLETED', 'CANCELLED') ORDER BY t.due_at")) {
             ps.setString(1, DateUtils.toStorage(before));
-            return collect(ps);
+            return collect(ps, connection);
         }
     }
 
@@ -111,7 +111,7 @@ public class TaskRepository extends JdbcRepository {
                 "ORDER BY t.plan_date IS NULL, t.plan_date, t.due_at IS NULL, t.due_at")) {
             ps.setString(1, DateUtils.toStorage(base));
             ps.setString(2, DateUtils.toStorage(base.plusDays(1).atStartOfDay()));
-            return collect(ps);
+            return collect(ps, connection);
         }
     }
 
@@ -122,7 +122,7 @@ public class TaskRepository extends JdbcRepository {
     public List<Task> findBySubject(Connection connection, int subjectId) throws SQLException {
         try (PreparedStatement ps = connection.prepareStatement(SELECT + " WHERE t.subject_id = ? ORDER BY t.due_at")) {
             ps.setInt(1, subjectId);
-            return collect(ps);
+            return collect(ps, connection);
         }
     }
 
@@ -134,13 +134,13 @@ public class TaskRepository extends JdbcRepository {
         if (parentId == null) {
             try (PreparedStatement ps = connection.prepareStatement(SELECT +
                     " WHERE t.parent_task_id IS NULL ORDER BY t.sort_order, t.id")) {
-                return collect(ps);
+                return collect(ps, connection);
             }
         }
         try (PreparedStatement ps = connection.prepareStatement(SELECT +
                 " WHERE t.parent_task_id = ? ORDER BY t.sort_order, t.id")) {
             ps.setInt(1, parentId.intValue());
-            return collect(ps);
+            return collect(ps, connection);
         }
     }
 
@@ -320,10 +320,16 @@ public class TaskRepository extends JdbcRepository {
     }
 
     private List<Task> collect(PreparedStatement ps) throws SQLException {
+        return collect(ps, ps.getConnection());
+    }
+
+    private List<Task> collect(PreparedStatement ps, Connection connection) throws SQLException {
         List<Task> result = new ArrayList<Task>();
         try (ResultSet rs = ps.executeQuery()) {
             while (rs.next()) {
-                result.add(map(rs));
+                Task task = map(rs);
+                task.getDependencyIds().addAll(findDependencyIds(connection, task.getId()));
+                result.add(task);
             }
         }
         return result;

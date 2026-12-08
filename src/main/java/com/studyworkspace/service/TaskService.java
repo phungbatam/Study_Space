@@ -93,10 +93,22 @@ public class TaskService {
                 throw new ValidationException("A task cannot depend on itself.");
             }
         }
+        if (task.getParentTaskId() != null && task.getId() != 0 && task.getParentTaskId().intValue() == task.getId()) {
+            throw new ValidationException("A task cannot be its own parent.");
+        }
+        if (task.getParentTaskId() != null && task.getId() != 0) {
+            ensureNoParentCycle(task.getId(), task.getParentTaskId().intValue());
+        }
         if (task.getStatus() == TaskStatus.COMPLETED && task.getCompletedAt() == null) {
             task.setCompletedAt(LocalDateTime.now());
         } else if (task.getStatus() != TaskStatus.COMPLETED) {
             task.setCompletedAt(null);
+        }
+        if (task.getParentTaskId() != null && task.getId() != 0 && task.getParentTaskId().intValue() == task.getId()) {
+            throw new ValidationException("A task cannot be its own parent.");
+        }
+        if (task.getParentTaskId() != null && task.getId() != 0) {
+            ensureNoParentCycle(task.getId(), task.getParentTaskId().intValue());
         }
         if (task.getId() != 0) {
             ensureNoDependencyCycle(task.getId(), task.getDependencyIds());
@@ -197,6 +209,24 @@ public class TaskService {
             }
             visited.add(current);
             pending.addAll(repository.findDependencyIds(current.intValue()));
+        }
+    }
+
+    private void ensureNoParentCycle(int taskId, int parentTaskId) {
+        int current = parentTaskId;
+        java.util.Set<Integer> seen = new java.util.HashSet<Integer>();
+        while (true) {
+            if (current == taskId) {
+                throw new ValidationException("Task parent cannot create a cycle.");
+            }
+            if (!seen.add(Integer.valueOf(current))) {
+                return;
+            }
+            java.util.Optional<Task> parent = repository.findById(current);
+            if (!parent.isPresent() || parent.get().getParentTaskId() == null) {
+                return;
+            }
+            current = parent.get().getParentTaskId().intValue();
         }
     }
 
