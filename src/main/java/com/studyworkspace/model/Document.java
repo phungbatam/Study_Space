@@ -10,6 +10,8 @@ public class Document {
     private String folderName = "Unfiled";
     private Integer subjectId;
     private String subjectName = "";
+    private Integer topicId;
+    private String topicName = "";
     private String name = "";
     private String filePath = "";
     private StorageMode storageMode = StorageMode.REFERENCE;
@@ -32,6 +34,10 @@ public class Document {
     public void setSubjectId(Integer subjectId) { this.subjectId = subjectId; }
     public String getSubjectName() { return subjectName; }
     public void setSubjectName(String subjectName) { this.subjectName = subjectName == null ? "" : subjectName; }
+    public Integer getTopicId() { return topicId; }
+    public void setTopicId(Integer topicId) { this.topicId = topicId; }
+    public String getTopicName() { return topicName; }
+    public void setTopicName(String topicName) { this.topicName = topicName == null ? "" : topicName; }
     public String getName() { return name; }
     public void setName(String name) { this.name = name == null ? "" : name.trim(); }
     public String getFilePath() { return filePath; }

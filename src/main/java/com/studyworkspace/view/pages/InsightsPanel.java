@@ -48,8 +48,11 @@ import com.studyworkspace.config.AppConfig;
 import com.studyworkspace.model.AdvancedStats;
 import com.studyworkspace.model.DailyStats;
 import com.studyworkspace.model.Reminder;
+import com.studyworkspace.model.Subject;
 import com.studyworkspace.model.SubjectStats;
+import com.studyworkspace.model.SubjectTopic;
 import com.studyworkspace.model.TagStat;
+import com.studyworkspace.model.TopicStudyStats;
 import com.studyworkspace.service.DataEvents;
 import com.studyworkspace.utils.DateUtils;
 
@@ -83,9 +86,14 @@ public class InsightsPanel extends JPanel implements Refreshable {
             new String[] { "Tag", "Tasks", "Documents", "Focus minutes" }, 0);
     private final DefaultTableModel reminderModel = new DefaultTableModel(
             new String[] { "Task", "Due", "Remind at", "Status" }, 0);
+    private final DefaultTableModel topicModel = new DefaultTableModel(
+            new String[] { "Topic", "Subject", "Study time", "Sessions", "Avg/session", "Last studied" }, 0);
     private final JTable subjectTable = new JTable(subjectModel);
     private final JTable tagTable = new JTable(tagModel);
     private final JTable reminderTable = new JTable(reminderModel);
+    private final JTable topicTable = new JTable(topicModel);
+    private final javax.swing.JComboBox<String> subjectFilter = new javax.swing.JComboBox<String>();
+    private final JLabel topicSummaryLabel = Ui.muted("");
     private final JButton snoozeButton = Ui.ghost("Snooze 15m", Icons.get("clock", 14));
     private final JButton dismissButton = Ui.ghost("Dismiss", Icons.get("x", 14));
 
@@ -117,6 +125,7 @@ public class InsightsPanel extends JPanel implements Refreshable {
             rangeButton.setText(RANGES[(index + 1) % RANGES.length]);
             refresh();
         });
+        subjectFilter.addActionListener(e -> refresh());
         exportButton.addActionListener(e -> exportCsv());
         header.add(Ui.toolbar(rangeButton, exportButton), BorderLayout.EAST);
         add(header, BorderLayout.NORTH);
@@ -157,11 +166,22 @@ public class InsightsPanel extends JPanel implements Refreshable {
         centerConstraints.insets = new Insets(18, 0, 0, 0);
         center.add(visualizations, centerConstraints);
 
+        JPanel topicCard = tableCard("Topic study time (actual)", topicTable);
+        JPanel topicHeader = new JPanel(new BorderLayout(8,0));
+        topicHeader.setOpaque(false);
+        topicHeader.add(Ui.muted("Subject filter"), BorderLayout.WEST);
+        topicHeader.add(subjectFilter, BorderLayout.CENTER);
+        JPanel topicWrap = new JPanel(new BorderLayout(0,8));
+        topicWrap.setOpaque(false);
+        topicWrap.add(topicHeader, BorderLayout.NORTH);
+        topicWrap.add(topicSummaryLabel, BorderLayout.SOUTH);
+        topicCard.add(topicWrap, BorderLayout.SOUTH);
+
         JPanel tables = new JPanel(new GridLayout(1, 3, 18, 18));
         tables.setOpaque(false);
         tables.add(tableCard("Subjects", subjectTable));
+        tables.add(topicCard);
         tables.add(tableCard("Tags", tagTable));
-        tables.add(reminderCard());
         centerConstraints.gridy = 2;
         center.add(tables, centerConstraints);
 
@@ -182,10 +202,21 @@ public class InsightsPanel extends JPanel implements Refreshable {
                     || DataEvents.POMODORO.equals(entity) || DataEvents.REMINDERS.equals(entity)
                     || DataEvents.TAGS.equals(entity) || DataEvents.SUBJECTS.equals(entity)
                     || DataEvents.SETTINGS.equals(entity)) {
+                refreshSubjectFilterOptions();
                 refresh();
             }
         });
+        refreshSubjectFilterOptions();
         refresh();
+    }
+
+    private void refreshSubjectFilterOptions() {
+        Object cur = subjectFilter.getSelectedItem();
+        javax.swing.DefaultComboBoxModel<String> m = new javax.swing.DefaultComboBoxModel<String>();
+        m.addElement("All subjects");
+        for (Subject s : context.getSubjectService().findAll()) m.addElement(s.getName());
+        subjectFilter.setModel(m);
+        if (cur != null) subjectFilter.setSelectedItem(cur);
     }
 
     @Override
@@ -205,6 +236,16 @@ public class InsightsPanel extends JPanel implements Refreshable {
                 snapshot.stats = context.getAdvancedStatsService().report(rangeDays);
                 snapshot.heatmapStats = context.getAdvancedStatsService().report(365);
                 snapshot.reminders = context.getReminderService().all(50);
+                LocalDate to = LocalDate.now();
+                LocalDate from = to.minusDays(Math.max(0, rangeDays - 1));
+                Integer subjectId = null;
+                Object sel = subjectFilter.getSelectedItem();
+                if (sel != null && !"All subjects".equals(sel.toString())) {
+                    for (Subject sObj : context.getSubjectService().findAll()) {
+                        if (sObj.getName().equals(sel.toString())) { subjectId = Integer.valueOf(sObj.getId()); break; }
+                    }
+                }
+                snapshot.topicStats = context.getStudyAnalyticsService().topicStats(from, to, subjectId);
                 return snapshot;
             }
 
@@ -301,6 +342,23 @@ public class InsightsPanel extends JPanel implements Refreshable {
                     Integer.valueOf(subject.getProgress())
             });
         }
+
+        topicModel.setRowCount(0);
+        List<TopicStudyStats> topicStats = snapshot.topicStats == null ? java.util.Collections.<TopicStudyStats>emptyList() : snapshot.topicStats;
+        long totalTopicMinutes = 0;
+        for (TopicStudyStats row : topicStats) {
+            totalTopicMinutes += row.getTotalMinutes();
+            topicModel.addRow(new Object[] {
+                    row.getTopicName().isEmpty() ? ("Topic #" + row.getTopicId()) : row.getTopicName(),
+                    row.getSubjectName(),
+                    DateUtils.duration(row.getTotalMinutes()),
+                    Integer.valueOf(row.getSessionCount()),
+                    DateUtils.duration(row.getAverageMinutes()),
+                    row.getLastStudiedAt() == null ? "?" : DateUtils.format(row.getLastStudiedAt(), "yyyy-MM-dd HH:mm")
+            });
+        }
+        topicSummaryLabel.setText(topicStats.isEmpty() ? "No topic study sessions in range." :
+                ("Topics studied: " + topicStats.size() + "  ?  Total: " + DateUtils.duration(totalTopicMinutes)));
 
         tagModel.setRowCount(0);
         for (TagStat tag : stats.getTags()) {
@@ -428,6 +486,7 @@ public class InsightsPanel extends JPanel implements Refreshable {
         private AdvancedStats stats;
         private AdvancedStats heatmapStats;
         private List<Reminder> reminders;
+        private List<TopicStudyStats> topicStats;
     }
 
     private static final class MinutesChart extends JPanel {

@@ -32,6 +32,7 @@ import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JToggleButton;
+import javax.swing.JTextField;
 import javax.swing.SwingConstants;
 import javax.swing.Timer;
 import javax.swing.SwingWorker;
@@ -43,7 +44,10 @@ import com.studyworkspace.config.AppConfig;
 import com.studyworkspace.controller.ActionController;
 import com.studyworkspace.i18n.Messages;
 import com.studyworkspace.model.ActivityLog;
+import com.studyworkspace.model.DailyStudyPoint;
+import com.studyworkspace.model.DashboardLayout;
 import com.studyworkspace.model.DashboardStats;
+import com.studyworkspace.model.DashboardWidget;
 import com.studyworkspace.model.Goal;
 import com.studyworkspace.model.GoalStatus;
 import com.studyworkspace.model.Priority;
@@ -51,6 +55,7 @@ import com.studyworkspace.model.ScheduleOccurrence;
 import com.studyworkspace.model.ScheduleStatus;
 import com.studyworkspace.model.Task;
 import com.studyworkspace.model.TaskStatus;
+import com.studyworkspace.service.DashboardLayoutService;
 import com.studyworkspace.service.DataEvents;
 import com.studyworkspace.utils.DateUtils;
 import com.studyworkspace.utils.FormatUtils;
@@ -63,6 +68,7 @@ import com.studyworkspace.view.components.Refreshable;
 import com.studyworkspace.view.components.RoundPanel;
 import com.studyworkspace.view.components.Ui;
 import com.studyworkspace.view.components.WrapLayout;
+import com.studyworkspace.view.dialogs.DashboardCustomizeDialog;
 import com.studyworkspace.view.dialogs.Dialogs;
 import com.studyworkspace.view.dialogs.StudyGoalDialog;
 
@@ -77,18 +83,27 @@ public class HomePanel extends JPanel implements Refreshable {
     private final JPanel content = new JPanel(new GridBagLayout());
     private final JPanel headerBody = transparent(new GridBagLayout());
     private final JPanel overviewGrid = transparent(new WrapLayout(14, 14));
+    private final JPanel insightsBody = transparent(new GridBagLayout());
     private final JPanel goalsBody = transparent(new GridBagLayout());
     private final JPanel goalsListBody = transparent(new GridBagLayout());
     private final JPanel scheduleBody = transparent(new WrapLayout(14, 14));
     private final JPanel tasksBody = transparent(new GridBagLayout());
     private final JPanel deadlinesBody = transparent(new GridBagLayout());
     private final JPanel updatesBody = transparent(new GridBagLayout());
+    private final JPanel habitsBody = transparent(new GridBagLayout());
+    private final JPanel notesBody = transparent(new GridBagLayout());
+    private final JPanel pinnedNotesBody = transparent(new GridBagLayout());
+    private final JPanel quickCaptureBody = transparent(new GridBagLayout());
+    private final JPanel quickActionsBody = transparent(new WrapLayout(10, 10));
+    private final JTextField quickCaptureField = new JTextField();
     private final JPanel historyBody = transparent(new BorderLayout(0, 8));
-    private final JLabel historySummary = Ui.muted("No recent updates");
-    private final JButton historyToggle = Ui.ghost("Show history", Icons.get("chevron-right", 14));
+    private final JLabel historySummary = Ui.muted(Messages.tr("No recent updates"));
+    private final JButton historyToggle = Ui.ghost(Messages.tr("Show history"), Icons.get("chevron-right", 14));
     private final JLabel heroIcon = new JLabel();
-    private final JButton taskFilterButton = Ui.ghost(TASK_FILTERS[0], Icons.get("list", 14));
-    private final JButton focusModeButton = Ui.ghost("Focus mode", Icons.get("target", 14));
+    private final JButton taskFilterButton = Ui.ghost(Messages.tr(TASK_FILTERS[0]), Icons.get("list", 14));
+    private final JButton focusModeButton = Ui.ghost(Messages.tr("Focus mode"), Icons.get("target", 14));
+    private final JButton customizeButton = Ui.ghost(Messages.tr("Customize"), Icons.get("grid", 14));
+    private final DashboardLayoutService layouts;
     private final Timer clockTimer = new Timer(60000, e -> {
         if (isVisible()) {
             refresh();
@@ -106,6 +121,7 @@ public class HomePanel extends JPanel implements Refreshable {
         this.context = context;
         this.frame = frame;
         this.actions = new ActionController(context, frame);
+        this.layouts = context.getDashboardLayoutService();
         setLayout(new BorderLayout());
         setBackground(ThemeManager.surface());
         content.setBackground(ThemeManager.surface());
@@ -116,14 +132,17 @@ public class HomePanel extends JPanel implements Refreshable {
         add(scroll, BorderLayout.CENTER);
         taskFilterButton.addActionListener(e -> {
             taskFilter = (taskFilter + 1) % TASK_FILTERS.length;
-            taskFilterButton.setText(TASK_FILTERS[taskFilter]);
+            taskFilterButton.setText(Messages.tr(TASK_FILTERS[taskFilter]));
             refresh();
         });
         focusModeButton.addActionListener(e -> toggleFocusMode());
+        customizeButton.addActionListener(e -> customizeDashboard());
         historyToggle.addActionListener(e -> toggleHistory());
         historyBody.add(historySummary, BorderLayout.NORTH);
         historyBody.add(updatesBody, BorderLayout.CENTER);
         updatesBody.setVisible(false);
+        quickCaptureField.putClientProperty("JTextField.placeholderText", Messages.tr("Capture an idea, a reminder, or a quick study note."));
+        quickCaptureField.addActionListener(e -> quickCaptureNote());
         updateFocusModeButton();
         buildLayout();
 
@@ -152,9 +171,7 @@ public class HomePanel extends JPanel implements Refreshable {
         loader = new SwingWorker<DashboardStats, Void>() {
             @Override
             protected DashboardStats doInBackground() throws Exception {
-                DashboardStats result = context.getStatisticsService().dashboard();
-                result.setGoals(context.getGoalService().findAll());
-                return result;
+                return context.getStatisticsService().dashboard();
             }
 
             @Override
@@ -177,6 +194,7 @@ public class HomePanel extends JPanel implements Refreshable {
     }
 
     private void buildLayout() {
+        content.removeAll();
         HeroPanel header = new HeroPanel();
         header.setBorder(new EmptyBorder(24, 20, 24, 20));
         header.setLayout(new BorderLayout(24, 8));
@@ -191,9 +209,12 @@ public class HomePanel extends JPanel implements Refreshable {
         JPanel headerTrailing = new JPanel();
         headerTrailing.setOpaque(false);
         headerTrailing.setLayout(new BoxLayout(headerTrailing, BoxLayout.X_AXIS));
+        customizeButton.setAlignmentY(JComponent.CENTER_ALIGNMENT);
         focusModeButton.setAlignmentY(JComponent.CENTER_ALIGNMENT);
         iconTile.setAlignmentY(JComponent.CENTER_ALIGNMENT);
         headerTrailing.add(Box.createHorizontalGlue());
+        headerTrailing.add(customizeButton);
+        headerTrailing.add(Box.createHorizontalStrut(8));
         headerTrailing.add(focusModeButton);
         headerTrailing.add(Box.createHorizontalStrut(10));
         headerTrailing.add(iconTile);
@@ -201,56 +222,122 @@ public class HomePanel extends JPanel implements Refreshable {
         header.add(headerTrailing, BorderLayout.EAST);
         addSection(header, 0);
 
-        addSection(section("Study overview", "study", overviewGrid), 1);
+        DashboardLayout layout = layouts.visibleLayout(focusMode);
+        int row = 1;
+        for (DashboardWidget widget : layout.getWidgets()) {
+            if (!widget.isVisible()) {
+                continue;
+            }
+            JPanel section = widgetSection(widget.getId());
+            if (section != null) {
+                addSection(section, row++);
+            }
+        }
+        content.revalidate();
+        content.repaint();
+    }
 
-        int row = 2;
-        if (!focusMode) {
-            JButton editGoals = Ui.ghost("Edit goals", Icons.get("edit", 14));
+    private JPanel widgetSection(String id) {
+        if (DashboardLayoutService.OVERVIEW.equals(id)) {
+            return section(Messages.tr("Study overview"), "study", overviewGrid);
+        }
+        if (DashboardLayoutService.INSIGHTS.equals(id)) {
+            JButton openInsights = Ui.ghost(Messages.tr("Insights"), Icons.get("chevron-right", 14));
+            openInsights.addActionListener(e -> frame.navigate(AppConfig.PAGE_INSIGHTS));
+            return section(Messages.tr("Smart overview"), "target", insightsBody, openInsights);
+        }
+        if (DashboardLayoutService.QUICK_CAPTURE.equals(id)) {
+            JButton add = Ui.primary(Messages.tr("Add note"), Icons.get("plus", 14));
+            add.addActionListener(e -> quickCaptureNote());
+            JButton openNotes = Ui.ghost(Messages.tr("Open Notes"), Icons.get("chevron-right", 14));
+            openNotes.addActionListener(e -> frame.navigate(AppConfig.PAGE_NOTES));
+            JPanel tb = transparent(new FlowLayout(FlowLayout.RIGHT, 6, 0));
+            tb.add(openNotes); tb.add(add);
+            return section(Messages.tr("Quick note"), "file", quickCaptureBody, tb);
+        }
+        if (DashboardLayoutService.QUICK_ACTIONS.equals(id)) {
+            return section(Messages.tr("Quick actions"), "zap", quickActionsBody);
+        }
+        if (DashboardLayoutService.GOALS.equals(id)) {
+            JButton editGoals = Ui.ghost(Messages.tr("Edit goals"), Icons.get("edit", 14));
             editGoals.addActionListener(e -> editGoals());
-            addSection(section("Study goals", "target", goalsBody, editGoals), row++);
-
+            return section(Messages.tr("Study goals"), "target", goalsBody, editGoals);
+        }
+        if (DashboardLayoutService.TASKS.equals(id)) {
+            JPanel taskToolbar = transparent(new FlowLayout(FlowLayout.RIGHT, 6, 0));
+            JButton quickTask = Ui.ghost(Messages.tr("Quick add"), Icons.get("plus", 14));
+            quickTask.addActionListener(e -> actions.addQuickTask(this, false));
+            taskToolbar.add(taskFilterButton);
+            taskToolbar.add(quickTask);
+            return section(Messages.tr("Today's tasks"), "list", tasksBody, taskToolbar);
+        }
+        if (DashboardLayoutService.GOALS_LIST.equals(id)) {
             JPanel goalsToolbar = transparent(new FlowLayout(FlowLayout.RIGHT, 6, 0));
-            JButton allGoals = Ui.ghost("All goals", Icons.get("chevron-right", 14));
+            JButton allGoals = Ui.ghost(Messages.tr("All goals"), Icons.get("chevron-right", 14));
             allGoals.addActionListener(e -> frame.showStudyTab("goals"));
-            JButton addGoal = Ui.ghost("Add goal", Icons.get("plus", 14));
+            JButton addGoal = Ui.ghost(Messages.tr("Add goal"), Icons.get("plus", 14));
             addGoal.addActionListener(e -> actions.addGoal(this));
             goalsToolbar.add(allGoals);
             goalsToolbar.add(addGoal);
-            addSection(section("Goals", "target", goalsListBody, goalsToolbar), row++);
-
+            return section(Messages.tr("Goals"), "target", goalsListBody, goalsToolbar);
+        }
+        if (DashboardLayoutService.SCHEDULE.equals(id)) {
             JPanel scheduleToolbar = transparent(new FlowLayout(FlowLayout.RIGHT, 6, 0));
-            JButton openTimetable = Ui.ghost("Timetable", Icons.get("grid", 14));
+            JButton openTimetable = Ui.ghost(Messages.tr("Timetable"), Icons.get("grid", 14));
             openTimetable.addActionListener(e -> frame.navigate(AppConfig.PAGE_TIMETABLE));
             scheduleToolbar.add(openTimetable);
-            addSection(section("Today's schedule", "calendar", scheduleBody, scheduleToolbar), row++);
+            return section(Messages.tr("Today's schedule"), "calendar", scheduleBody, scheduleToolbar);
         }
-
-        JPanel taskToolbar = transparent(new FlowLayout(FlowLayout.RIGHT, 6, 0));
-        JButton quickTask = Ui.ghost("Quick add", Icons.get("plus", 14));
-        quickTask.addActionListener(e -> actions.addQuickTask(this, false));
-        taskToolbar.add(taskFilterButton);
-        taskToolbar.add(quickTask);
-        addSection(section("Today's tasks", "list", tasksBody, taskToolbar), row++);
-
-        if (!focusMode) {
-            JButton quickDeadline = Ui.ghost("Add deadline", Icons.get("plus", 14));
+        if (DashboardLayoutService.DEADLINES.equals(id)) {
+            JButton quickDeadline = Ui.ghost(Messages.tr("Add deadline"), Icons.get("plus", 14));
             quickDeadline.addActionListener(e -> actions.addQuickTask(this, true));
-            addSection(section("Upcoming deadlines", "flag", deadlinesBody, quickDeadline), row++);
-
+            return section(Messages.tr("Upcoming deadlines"), "flag", deadlinesBody, quickDeadline);
+        }
+        if (DashboardLayoutService.HABITS.equals(id)) {
+            JButton open = Ui.ghost(Messages.tr("Open"), Icons.get("chevron-right", 14));
+            open.addActionListener(e -> frame.navigate(AppConfig.PAGE_HABITS));
+            return section(Messages.tr("Habits this week"), "check", habitsBody, open);
+        }
+        if (DashboardLayoutService.PINNED_NOTES.equals(id)) {
+            JButton open = Ui.ghost(Messages.tr("Open Notes"), Icons.get("chevron-right", 14));
+            open.addActionListener(e -> frame.navigate(AppConfig.PAGE_NOTES));
+            return section(Messages.tr("Pinned notes"), "pin", pinnedNotesBody, open);
+        }
+        if (DashboardLayoutService.NOTES.equals(id)) {
+            JButton add = Ui.ghost(Messages.tr("New note"), Icons.get("plus", 14));
+            add.addActionListener(e -> frame.navigate(AppConfig.PAGE_NOTES));
+            JButton open = Ui.ghost(Messages.tr("Open"), Icons.get("chevron-right", 14));
+            open.addActionListener(e -> frame.navigate(AppConfig.PAGE_NOTES));
+            JPanel tb = transparent(new FlowLayout(FlowLayout.RIGHT, 6, 0));
+            tb.add(add); tb.add(open);
+            return section(Messages.tr("Recent notes"), "file", notesBody, tb);
+        }
+        if (DashboardLayoutService.UPDATES.equals(id)) {
             JPanel historyToolbar = transparent(new FlowLayout(FlowLayout.RIGHT, 6, 0));
-            JButton clearUpdates = Ui.ghost("Clear history", Icons.get("trash", 14));
+            JButton clearUpdates = Ui.ghost(Messages.tr("Clear history"), Icons.get("trash", 14));
             clearUpdates.addActionListener(e -> clearRecentUpdates());
             historyToolbar.add(clearUpdates);
             historyToolbar.add(historyToggle);
-            addSection(section("Recent updates", "clock", historyBody, historyToolbar), row);
+            return section(Messages.tr("Recent updates"), "clock", historyBody, historyToolbar);
         }
+        return null;
+    }
+
+    private void customizeDashboard() {
+        DashboardLayout updated = DashboardCustomizeDialog.open(this, layouts.layout());
+        if (updated == null) {
+            return;
+        }
+        layouts.save(updated);
+        buildLayout();
+        frame.showNotification(Messages.tr("Dashboard updated"), false);
+        refresh();
     }
 
     public void toggleFocusMode() {
         focusMode = !focusMode;
         context.getSettingsService().set("home.focusMode", String.valueOf(focusMode));
         updateFocusModeButton();
-        content.removeAll();
         buildLayout();
         revalidate();
         repaint();
@@ -267,11 +354,12 @@ public class HomePanel extends JPanel implements Refreshable {
     }
 
     private void updateFocusModeButton() {
-        focusModeButton.setText(focusMode ? "Show all" : "Focus mode");
+        focusModeButton.setText(Messages.tr(focusMode ? "Show all" : "Focus mode"));
         focusModeButton.setIcon(Icons.get(focusMode ? "home" : "target", 14));
-        focusModeButton.setToolTipText(focusMode
-                ? "Show goals, schedule, deadlines and updates"
-                : "Keep only the overview and today's tasks");
+        focusModeButton.setToolTipText(Messages.tr(focusMode
+                ? "Show your customized dashboard"
+                : "Keep only the overview, insights and today's tasks"));
+        customizeButton.setEnabled(!focusMode);
     }
 
     private void addSection(JPanel card, int row) {
@@ -317,15 +405,22 @@ public class HomePanel extends JPanel implements Refreshable {
     private void applyStats(DashboardStats stats) {
         headerBody.removeAll();
         overviewGrid.removeAll();
+        insightsBody.removeAll();
         goalsBody.removeAll();
         goalsListBody.removeAll();
         scheduleBody.removeAll();
         tasksBody.removeAll();
         deadlinesBody.removeAll();
         updatesBody.removeAll();
+        habitsBody.removeAll();
+        notesBody.removeAll();
+        pinnedNotesBody.removeAll();
+        quickCaptureBody.removeAll();
+        quickActionsBody.removeAll();
 
         buildHeader(stats);
         buildOverview(stats);
+        buildInsights(stats);
         buildGoals(stats);
         buildGoalsList(stats);
         List<ScheduleOccurrence> schedules = new ArrayList<ScheduleOccurrence>(safe(stats.getTodaySchedules()));
@@ -356,21 +451,32 @@ public class HomePanel extends JPanel implements Refreshable {
             tasks = done;
         }
         fillWrapped(scheduleBody, schedules, this::scheduleRow,
-                "calendar", "No classes today", "Your schedule is clear.",
-                "Add schedule", () -> actions.addSchedule(this, LocalDate.now()));
+                "calendar", Messages.tr("No classes today"), Messages.tr("Your schedule is clear."),
+                Messages.tr("Add schedule"), () -> actions.addSchedule(this, LocalDate.now()));
         fill(tasksBody, tasks, this::taskRow,
-                "list", "No tasks today", "Nothing matches this filter yet.",
-                "Add task", () -> actions.addQuickTask(this, false));
+                "list", Messages.tr(Messages.tr("No tasks today")), Messages.tr("Nothing matches this filter yet."),
+                Messages.tr("Add task"), () -> actions.addQuickTask(this, false));
         fill(deadlinesBody, safe(stats.getUpcomingDeadlines()), this::deadlineRow,
-                "flag", "No upcoming deadlines", "Nothing due in the next seven days.",
-                "Add deadline", () -> actions.addQuickTask(this, true));
+                "flag", Messages.tr(Messages.tr("No upcoming deadlines")), Messages.tr("Nothing due in the next seven days."),
+                Messages.tr("Add deadline"), () -> actions.addQuickTask(this, true));
+        buildQuickCapture();
+        buildQuickActions();
+        fill(habitsBody, buildHabitRows(), r -> r,
+                "check", Messages.tr("No habits yet"), Messages.tr("Track small daily habits to build consistency."),
+                Messages.tr("Add habit"), () -> frame.navigate(AppConfig.PAGE_HABITS));
+        fill(pinnedNotesBody, buildPinnedNoteRows(), r -> r,
+                "pin", Messages.tr("No pinned notes yet"), Messages.tr("Pin important pages in Notes to see them here."),
+                Messages.tr("Open Notes"), () -> frame.navigate(AppConfig.PAGE_NOTES));
+        fill(notesBody, buildNoteRows(), r -> r,
+                "file", Messages.tr("No notes yet"), Messages.tr("Capture ideas and lecture notes."),
+                Messages.tr("New note"), () -> frame.navigate(AppConfig.PAGE_NOTES));
         List<ActivityLog> updates = safe(stats.getRecentUpdates());
         historySummary.setText(updates.isEmpty()
                 ? Messages.tr("No recent updates")
                 : Messages.tr("Updates:") + " " + updates.size());
         fill(updatesBody, updates.subList(0, Math.min(4, updates.size())), this::updateRow,
-                "clock", "No recent updates", "Changes will appear here.",
-                "Refresh", this::refresh);
+                "clock", Messages.tr("No recent updates"), Messages.tr("Changes will appear here."),
+                Messages.tr("Refresh"), this::refresh);
 
         content.revalidate();
         content.repaint();
@@ -378,18 +484,19 @@ public class HomePanel extends JPanel implements Refreshable {
 
     private void buildHeader(DashboardStats stats) {
         LocalTime now = LocalTime.now();
-        String greeting = now.getHour() < 12 ? "Good morning"
-                : now.getHour() < 18 ? "Good afternoon" : "Good evening";
+        String greeting = now.getHour() < 12 ? Messages.tr("Good morning")
+                : now.getHour() < 18 ? Messages.tr("Good afternoon") : Messages.tr("Good evening");
         heroIcon.setIcon(Icons.get(now.getHour() < 18 ? "sun" : "moon", 40, ThemeManager.accent()));
         addAt(headerBody, Ui.heading(greeting + ", " + AppConfig.getUserName()), 0, 0, 0);
-        String date = LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE, dd MMMM yyyy", new Locale("vi")));
+        java.util.Locale locale = Messages.isVietnamese() ? new Locale("vi") : Locale.ENGLISH;
+        String date = LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE, dd MMMM yyyy", locale));
         addAt(headerBody, Ui.subtitle(date), 1, 8, 0);
         addAt(headerBody, Ui.subtitle(summary(stats)), 2, 12, 0);
         ScheduleOccurrence next = stats.getNextSchedule();
         String nextText = next == null ? "No upcoming classes — open the timetable to plan your week."
-                : "Next class: " + text(next.getTitle(), "Untitled") + " · "
+                : "Next class: " + text(next.getTitle(), Messages.tr("Untitled")) + " · "
                 + DateUtils.format(next.getStart(), "HH:mm") + " · "
-                + text(next.getSubjectName(), "No subject")
+                + text(next.getSubjectName(), Messages.tr("No subject"))
                 + (next.getRoom() == null || next.getRoom().trim().isEmpty() ? "" : " · Room " + next.getRoom());
         addAt(headerBody, Ui.subtitle(nextText), 3, 8, 0);
     }
@@ -397,39 +504,81 @@ public class HomePanel extends JPanel implements Refreshable {
     private String summary(DashboardStats stats) {
         int events = safe(stats.getTodaySchedules()).size() + safe(stats.getTodayTasks()).size();
         if (events == 0 && stats.getStudyMinutesToday() == 0) {
-            return "A clear day ahead — plan a schedule or task to get started.";
+            return Messages.tr("A clear day ahead - plan a schedule or task to get started.");
         }
-        return safe(stats.getTodaySchedules()).size() + " sessions  ·  " + stats.getTasksOpenToday()
-                + " tasks open  ·  " + DateUtils.duration(stats.getStudyMinutesToday()) + " studied today";
+        return safe(stats.getTodaySchedules()).size() + " " + Messages.tr("sessions") + "  •  " + stats.getTasksOpenToday()
+                + " " + Messages.tr("tasks open") + "  •  " + DateUtils.duration(stats.getStudyMinutesToday()) + " " + Messages.tr("studied today");
     }
 
     private void buildOverview(DashboardStats stats) {
-        overviewGrid.add(metric("Study time", DateUtils.duration(stats.getStudyMinutesToday()), "clock", -1));
-        overviewGrid.add(metric("Sessions today", String.valueOf(stats.getSessionsToday()), "calendar", -1));
+        overviewGrid.add(metric(Messages.tr("Study time"), DateUtils.duration(stats.getStudyMinutesToday()), "clock", -1));
+        overviewGrid.add(metric(Messages.tr("Sessions today"), String.valueOf(stats.getSessionsToday()), "calendar", -1));
         ScheduleOccurrence next = stats.getNextSchedule();
         overviewGrid.add(metric("Next class", next == null ? "—" : DateUtils.format(next.getStart(), "HH:mm"),
                 "grid", -1));
-        overviewGrid.add(metric("Tasks completed", String.valueOf(stats.getTasksCompletedToday()), "check", -1));
-        overviewGrid.add(metric("Tasks open", String.valueOf(stats.getTasksOpenToday()), "list", -1));
-        overviewGrid
-                .add(metric("Completion rate", stats.getCompletionRate() + "%", "target", stats.getCompletionRate()));
+        overviewGrid.add(metric(Messages.tr("Tasks completed"), String.valueOf(stats.getTasksCompletedToday()), "check", -1));
+        overviewGrid.add(metric(Messages.tr("Tasks open"), String.valueOf(stats.getTasksOpenToday()), "list", -1));
+        overviewGrid.add(metric(Messages.tr("Completion rate"), stats.getCompletionRate() + "%", "target", stats.getCompletionRate()));
+    }
+
+    private void buildInsights(DashboardStats stats) {
+        JPanel metrics = transparent(new WrapLayout(14, 14));
+        metrics.add(metric(Messages.tr("Study this month"), DateUtils.duration(stats.getStudyMinutesMonth()), "clock", -1));
+        metrics.add(metric(Messages.tr("Pending tasks"), String.valueOf(stats.getTasksPending()), "list", -1));
+        metrics.add(metric(Messages.tr("Overdue tasks"), String.valueOf(stats.getTasksOverdue()), "flag", -1));
+        metrics.add(metric(Messages.tr("Done this week"), String.valueOf(stats.getTasksCompletedWeek()), "check", -1));
+        metrics.add(metric(Messages.tr("Study streak"), stats.getStudyStreakDays() + Messages.tr("days_short"), "sun", -1));
+        metrics.add(metric(Messages.tr("Consistency"), stats.getConsistencyPercent() + "%", "target",
+                stats.getConsistencyPercent()));
+        metrics.add(metric(Messages.tr("Goal completion"), stats.getGoalCompletionRate() + "%", "target",
+                stats.getGoalCompletionRate()));
+        metrics.add(metric(Messages.tr("Productivity"), stats.getProductivityScore() + "%", "zap",
+                stats.getProductivityScore()));
+        addAt(insightsBody, metrics, 0, 0, 0);
+        addAt(insightsBody, weeklyRhythm(stats.getWeeklyStudy()), 1, 14, 0);
+    }
+
+    private JPanel weeklyRhythm(List<DailyStudyPoint> points) {
+        JPanel panel = transparent(new BorderLayout(0, 8));
+        panel.add(Ui.subtitle(Messages.tr("Last 7 days")), BorderLayout.NORTH);
+        JPanel grid = transparent(new java.awt.GridLayout(1, 7, 10, 0));
+        long max = 1;
+        for (DailyStudyPoint point : safe(points)) {
+            max = Math.max(max, point.getMinutes());
+        }
+        for (DailyStudyPoint point : safe(points)) {
+            JPanel cell = transparent(new BorderLayout(0, 6));
+            JLabel day = Ui.muted(DateUtils.format(point.getDate(), "EEE"));
+            day.setHorizontalAlignment(JLabel.CENTER);
+            JLabel value = Ui.muted(DateUtils.duration(point.getMinutes()));
+            value.setHorizontalAlignment(JLabel.CENTER);
+            ProgressStrip strip = new ProgressStrip();
+            strip.setValue((int) Math.round(point.getMinutes() * 100.0 / max));
+            strip.setPreferredSize(new Dimension(0, 8));
+            cell.add(day, BorderLayout.NORTH);
+            cell.add(strip, BorderLayout.CENTER);
+            cell.add(value, BorderLayout.SOUTH);
+            grid.add(cell);
+        }
+        panel.add(grid, BorderLayout.CENTER);
+        return panel;
     }
 
     private void buildGoals(DashboardStats stats) {
         int dailyGoal = intSetting("focus.dailyGoalMinutes", 120, 10, 960);
         int weeklyGoal = intSetting(WEEKLY_GOAL_KEY, dailyGoal * 7, 50, 6720);
         int taskGoal = intSetting(TASK_GOAL_KEY, 5, 1, 50);
-        addGoalRow(0, "Daily focus",
+        addGoalRow(0, Messages.tr("Daily focus"),
                 DateUtils.duration(stats.getStudyMinutesToday()) + " / " + DateUtils.duration(dailyGoal),
-                percent(stats.getStudyMinutesToday(), dailyGoal), "Focus",
+                percent(stats.getStudyMinutesToday(), dailyGoal), Messages.tr("Focus"),
                 e -> frame.startFocus(null, null));
-        addGoalRow(1, "Weekly focus",
+        addGoalRow(1, Messages.tr("Weekly focus"),
                 DateUtils.duration(stats.getStudyMinutesWeek()) + " / " + DateUtils.duration(weeklyGoal),
-                percent(stats.getStudyMinutesWeek(), weeklyGoal), "Study Manager",
+                percent(stats.getStudyMinutesWeek(), weeklyGoal), Messages.tr("Study Manager"),
                 e -> frame.showStudyTab("tasks"));
-        addGoalRow(2, "Tasks today",
-                stats.getTasksCompletedToday() + " / " + taskGoal + " tasks",
-                percent(stats.getTasksCompletedToday(), taskGoal), "Calendar",
+        addGoalRow(2, Messages.tr("Tasks today"),
+                stats.getTasksCompletedToday() + " / " + taskGoal + " " + Messages.tr("tasks"),
+                percent(stats.getTasksCompletedToday(), taskGoal), Messages.tr("Calendar"),
                 e -> frame.navigate(AppConfig.PAGE_CALENDAR));
     }
 
@@ -458,17 +607,17 @@ public class HomePanel extends JPanel implements Refreshable {
             goals = new ArrayList<Goal>(goals.subList(0, 6));
         }
         fill(goalsListBody, goals, this::goalRow,
-                "target", "No goals yet", "Create a goal to track your progress.",
-                "Add goal", () -> actions.addGoal(this));
+                "target", Messages.tr("No goals yet"), Messages.tr("Create a goal to track your progress."),
+                Messages.tr("Add goal"), () -> actions.addGoal(this));
     }
 
     private RoundPanel goalRow(Goal goal) {
         RoundPanel row = rowPanel();
         JPanel info = transparent(new GridBagLayout());
-        addAt(info, Ui.title(text(goal.getName(), "Untitled goal")), 0, 0, 0);
-        String detail = text(goal.getSubjectName(), "No subject")
+        addAt(info, Ui.title(text(goal.getName(), Messages.tr("Untitled goal"))), 0, 0, 0);
+        String detail = text(goal.getSubjectName(), Messages.tr("No subject"))
                 + "  ·  " + (goal.getDueDate() == null
-                        ? "No deadline"
+                        ? Messages.tr("No deadline")
                         : DateUtils.friendlyDate(goal.getDueDate()));
         addAt(info, Ui.subtitle(detail), 1, 4, 0);
         addAt(info, progressRow(goal.getProgress(), goal.getProgress() >= 100), 2, 6, 0);
@@ -482,7 +631,7 @@ public class HomePanel extends JPanel implements Refreshable {
 
         JPanel trailing = transparent(new FlowLayout(FlowLayout.RIGHT, 4, 0));
         trailing.add(goalStatusBadge(goal.getStatus()));
-        JButton edit = Ui.iconButton(Icons.get("edit", 14), "Edit goal");
+        JButton edit = Ui.iconButton(Icons.get("edit", 14), Messages.tr("Edit goal"));
         edit.addActionListener(e -> actions.editGoal(this, goal));
         trailing.add(edit);
         row.add(trailing, BorderLayout.EAST);
@@ -529,7 +678,7 @@ public class HomePanel extends JPanel implements Refreshable {
         context.getSettingsService().set("focus.dailyGoalMinutes", String.valueOf(values.getDailyMinutes()));
         context.getSettingsService().set(WEEKLY_GOAL_KEY, String.valueOf(values.getWeeklyMinutes()));
         context.getSettingsService().set(TASK_GOAL_KEY, String.valueOf(values.getTaskGoal()));
-        frame.showNotification("Study goals updated", false);
+        frame.showNotification(Messages.tr("Study goals updated"), false);
     }
 
     private int intSetting(String key, int fallback, int min, int max) {
@@ -602,14 +751,14 @@ public class HomePanel extends JPanel implements Refreshable {
         info.setMinimumSize(new Dimension(0, 122));
         JPanel top = transparent(new GridBagLayout());
         top.setMinimumSize(new Dimension(0, 58));
-        addAt(top, wrappedLabel(text(occurrence.getTitle(), "Untitled schedule"),
+        addAt(top, wrappedLabel(text(occurrence.getTitle(), Messages.tr("Untitled schedule")),
                 getFont().deriveFont(Font.BOLD, 15f), ThemeManager.text()), 0, 0, 0);
-        String detail = text(occurrence.getSubjectName(), "No subject")
+        String detail = text(occurrence.getSubjectName(), Messages.tr("No subject"))
                 + "  ·  " + DateUtils.timeRange(occurrence.getStart(), occurrence.getEnd());
         if (occurrence.getRoom() != null && !occurrence.getRoom().trim().isEmpty()) {
-            detail += "  ·  Room " + occurrence.getRoom();
+            detail += "  •  " + Messages.tr("Room") + " " + occurrence.getRoom();
         } else if (occurrence.getTeacher() != null && !occurrence.getTeacher().trim().isEmpty()) {
-            detail += "  ·  " + occurrence.getTeacher();
+            detail += "  •  " + occurrence.getTeacher();
         }
         addAt(top, wrappedLabel(detail, getFont().deriveFont(13f), ThemeManager.muted()), 1, 5, 0);
         info.add(top, BorderLayout.CENTER);
@@ -626,8 +775,8 @@ public class HomePanel extends JPanel implements Refreshable {
         boolean focusable = !done && !cancelled && !occurrence.getEnd().isBefore(LocalDateTime.now());
         if (focusable) {
             String tooltip = occurrence.getStatus() == ScheduleStatus.IN_PROGRESS
-                    ? "Continue focus"
-                    : "Start focus";
+                    ? Messages.tr("Continue focus")
+                    : Messages.tr("Start focus");
             JButton focus = Ui.iconButton(Icons.get("clock", 14, ThemeManager.accent()), tooltip);
             focus.addActionListener(e -> frame.startFocus(occurrence.getSchedule().getSubjectId(), null));
             focus.addMouseListener(consumeClicks());
@@ -635,7 +784,7 @@ public class HomePanel extends JPanel implements Refreshable {
         }
         JToggleButton toggle = new JToggleButton(Icons.get("check", 14, done ? Color.WHITE : ThemeManager.muted()));
         toggle.setSelected(done);
-        toggle.setToolTipText(done ? "Mark as upcoming" : "Mark as completed");
+        toggle.setToolTipText(done ? Messages.tr("Mark as upcoming") : Messages.tr("Mark as completed"));
         toggle.setBorderPainted(false);
         toggle.setContentAreaFilled(true);
         toggle.setOpaque(true);
@@ -666,28 +815,28 @@ public class HomePanel extends JPanel implements Refreshable {
         RoundPanel row = rowPanel();
         JCheckBox check = new JCheckBox();
         check.setSelected(task.getStatus() == TaskStatus.COMPLETED);
-        check.setToolTipText("Toggle task completion");
+        check.setToolTipText(Messages.tr("Toggle task completion"));
         check.setOpaque(false);
         check.setBorder(new EmptyBorder(0, 0, 0, 10));
         check.addActionListener(e -> actions.toggleTask(this, task));
         row.add(check, BorderLayout.WEST);
 
         JPanel info = transparent(new GridBagLayout());
-        addAt(info, Ui.title(text(task.getTitle(), "Untitled task")), 0, 0, 0);
-        addAt(info, Ui.subtitle(text(task.getSubjectName(), "No subject")
+        addAt(info, Ui.title(text(task.getTitle(), Messages.tr("Untitled task"))), 0, 0, 0);
+        addAt(info, Ui.subtitle(text(task.getSubjectName(), Messages.tr("No subject"))
                 + "  ·  " + DateUtils.dueLabel(task.getDueAt())), 1, 4, 0);
         row.add(info, BorderLayout.CENTER);
 
         JPanel trailing = transparent(new FlowLayout(FlowLayout.RIGHT, 4, 0));
         trailing.add(priorityBadge(task.getPriority()));
         trailing.add(taskBadge(task.getStatus()));
-        JButton edit = Ui.iconButton(Icons.get("edit", 14), "Edit task");
+        JButton edit = Ui.iconButton(Icons.get("edit", 14), Messages.tr("Edit task"));
         edit.addActionListener(e -> actions.editTask(this, task));
         trailing.add(edit);
-        JButton delete = Ui.iconButton(Icons.get("trash", 14), "Delete task");
+        JButton delete = Ui.iconButton(Icons.get("trash", 14), Messages.tr("Delete task"));
         delete.addActionListener(e -> actions.deleteTask(this, task));
         trailing.add(delete);
-        JButton detail = Ui.iconButton(Icons.get("info", 14), "Task details");
+        JButton detail = Ui.iconButton(Icons.get("info", 14), Messages.tr("Task details"));
         detail.addActionListener(e -> actions.showTaskDetail(this, task));
         trailing.add(detail);
         row.add(trailing, BorderLayout.EAST);
@@ -697,8 +846,8 @@ public class HomePanel extends JPanel implements Refreshable {
     private RoundPanel deadlineRow(Task task) {
         RoundPanel row = rowPanel();
         JPanel info = transparent(new GridBagLayout());
-        addAt(info, Ui.title(text(task.getTitle(), "Untitled task")), 0, 0, 0);
-        addAt(info, Ui.subtitle(text(task.getSubjectName(), "No subject")
+        addAt(info, Ui.title(text(task.getTitle(), Messages.tr("Untitled task"))), 0, 0, 0);
+        addAt(info, Ui.subtitle(text(task.getSubjectName(), Messages.tr("No subject"))
                 + "  ·  " + DateUtils.dueLabel(task.getDueAt())), 1, 4, 0);
         row.add(info, BorderLayout.CENTER);
         JPanel trailing = transparent(new FlowLayout(FlowLayout.RIGHT, 6, 0));
@@ -723,7 +872,7 @@ public class HomePanel extends JPanel implements Refreshable {
                 + DateUtils.time(log.getCreatedAt())), BorderLayout.CENTER);
         row.add(info, BorderLayout.CENTER);
 
-        JButton delete = Ui.iconButton(Icons.get("trash", 14), "Delete this update");
+        JButton delete = Ui.iconButton(Icons.get("trash", 14), Messages.tr("Delete this update"));
         delete.addActionListener(e -> deleteRecentUpdate(log));
         JPanel trailing = transparent(new FlowLayout(FlowLayout.RIGHT, 4, 0));
         trailing.add(delete);
@@ -732,19 +881,19 @@ public class HomePanel extends JPanel implements Refreshable {
     }
 
     private void deleteRecentUpdate(ActivityLog log) {
-        if (!Dialogs.confirm(this, "Delete update", "Remove this recent update?")) {
+        if (!Dialogs.confirm(this, Messages.tr("Delete update"), Messages.tr("Remove this recent update?"))) {
             return;
         }
         context.getStatisticsService().deleteActivity(log.getId());
-        frame.showNotification("Recent update deleted", false);
+        frame.showNotification(Messages.tr("Recent update deleted"), false);
     }
 
     private void clearRecentUpdates() {
-        if (!Dialogs.confirm(this, "Clear history", "Delete all recent updates? This cannot be undone.")) {
+        if (!Dialogs.confirm(this, Messages.tr("Clear history"), Messages.tr("Delete all recent updates? This cannot be undone."))) {
             return;
         }
         context.getStatisticsService().clearActivityHistory();
-        frame.showNotification("Recent updates cleared", false);
+        frame.showNotification(Messages.tr("Recent updates cleared"), false);
     }
 
     private <T> void fill(JPanel body, List<T> items, RowFactory<T> factory,
@@ -900,14 +1049,14 @@ public class HomePanel extends JPanel implements Refreshable {
 
     private Badge deadlineBadge(LocalDateTime dueAt) {
         if (dueAt == null) {
-            return new Badge("No date", ThemeManager.neutralBackground(), ThemeManager.neutralForeground());
+            return new Badge(Messages.tr("No date"), ThemeManager.neutralBackground(), ThemeManager.neutralForeground());
         }
         long minutes = Duration.between(LocalDateTime.now(), dueAt).toMinutes();
         if (minutes < 0) {
-            return new Badge("Overdue", ThemeManager.dangerBackground(), ThemeManager.dangerForeground());
+            return new Badge(Messages.tr("Overdue"), ThemeManager.dangerBackground(), ThemeManager.dangerForeground());
         }
         if (minutes == 0) {
-            return new Badge("Due now", ThemeManager.dangerBackground(), ThemeManager.dangerForeground());
+            return new Badge(Messages.tr("Due now"), ThemeManager.dangerBackground(), ThemeManager.dangerForeground());
         }
         if (minutes < 60) {
             return new Badge(minutes + "m left", ThemeManager.dangerBackground(), ThemeManager.dangerForeground());
@@ -983,7 +1132,134 @@ public class HomePanel extends JPanel implements Refreshable {
                 || DataEvents.TASKS.equals(entity) || DataEvents.GOALS.equals(entity)
                 || DataEvents.DOCUMENTS.equals(entity) || DataEvents.FOLDERS.equals(entity)
                 || DataEvents.SETTINGS.equals(entity) || DataEvents.ACTIVITY.equals(entity)
-                || DataEvents.POMODORO.equals(entity) || DataEvents.REMINDERS.equals(entity);
+                || DataEvents.POMODORO.equals(entity) || DataEvents.REMINDERS.equals(entity)
+                || DataEvents.NOTES.equals(entity) || DataEvents.HABITS.equals(entity);
+    }
+
+    private List<JComponent> buildHabitRows() {
+        List<JComponent> rows = new ArrayList<JComponent>();
+        try {
+            java.time.LocalDate today = java.time.LocalDate.now();
+            java.time.LocalDate weekStart = today.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY));
+            List<com.studyworkspace.model.Habit> habits = context.getHabitService().findAll(false);
+            int limit = Math.min(4, habits.size());
+            for (int i = 0; i < limit; i++) {
+                final com.studyworkspace.model.Habit h = habits.get(i);
+                RoundPanel row = rowPanel();
+                JPanel info = transparent(new GridBagLayout());
+                addAt(info, Ui.title(text(h.getName(), Messages.tr("Habit"))), 0, 0, 0);
+                addAt(info, Ui.subtitle(h.getCompletedThisWeek() + "/" + h.getTargetPerWeek() + " " + Messages.tr("this week") + "  |  " + Messages.tr("Streak") + " " + h.getCurrentStreak() + Messages.tr("days_short")), 1, 4, 0);
+                row.add(info, BorderLayout.CENTER);
+                boolean doneToday = context.getHabitService().isCompleted(h.getId(), today);
+                JButton toggle = Ui.ghost(Messages.tr(doneToday ? "Done today" : "Mark today"), Icons.get(doneToday ? "check" : "plus", 14));
+                toggle.addActionListener(e -> { context.getHabitService().toggle(h.getId(), today); });
+                JPanel trailing = transparent(new FlowLayout(FlowLayout.RIGHT, 4, 0));
+                trailing.add(toggle);
+                row.add(trailing, BorderLayout.EAST);
+                row.addMouseListener(new MouseAdapter() { @Override public void mouseClicked(MouseEvent e) { frame.navigate(AppConfig.PAGE_HABITS); } });
+                rows.add(row);
+            }
+        } catch (RuntimeException e) {
+            // ignore dashboard widget errors
+        }
+        return rows;
+    }
+
+
+    private void buildQuickCapture() {
+        quickCaptureBody.removeAll();
+        JPanel row = transparent(new java.awt.BorderLayout(10, 0));
+        JLabel icon = new JLabel(Icons.get("file", 16, ThemeManager.accent()));
+        icon.setBorder(new EmptyBorder(0, 2, 0, 0));
+        row.add(icon, java.awt.BorderLayout.WEST);
+        row.add(quickCaptureField, java.awt.BorderLayout.CENTER);
+        JButton add = Ui.primary(Messages.tr("Add"), Icons.get("plus", 14));
+        add.addActionListener(e -> quickCaptureNote());
+        row.add(add, java.awt.BorderLayout.EAST);
+        addAt(quickCaptureBody, row, 0, 0, 0);
+        addAt(quickCaptureBody, Ui.subtitle(Messages.tr("Capture an idea, a reminder, or a quick study note.")), 1, 8, 0);
+    }
+
+    private void quickCaptureNote() {
+        String title = quickCaptureField.getText() == null ? "" : quickCaptureField.getText().trim();
+        if (title.isEmpty()) {
+            frame.navigate(AppConfig.PAGE_NOTES);
+            return;
+        }
+        try {
+            com.studyworkspace.model.Note note = new com.studyworkspace.model.Note();
+            note.setTitle(title);
+            note.setContent("");
+            com.studyworkspace.model.Note saved = context.getNoteService().save(note);
+            quickCaptureField.setText("");
+            frame.showNotification(Messages.tr("Note saved"), false);
+            if (saved != null) {
+                frame.openNote(saved.getId());
+            } else {
+                frame.navigate(AppConfig.PAGE_NOTES);
+            }
+        } catch (RuntimeException e) {
+            Dialogs.error(this, e.getMessage() == null ? Messages.tr("Unable to save note.") : e.getMessage());
+        }
+    }
+
+    private void buildQuickActions() {
+        quickActionsBody.removeAll();
+        addQuickAction(Messages.tr("Add task"), "plus", () -> actions.addQuickTask(this, false));
+        addQuickAction(Messages.tr("Add schedule"), "calendar", () -> actions.addSchedule(this, java.time.LocalDate.now()));
+        addQuickAction(Messages.tr("New note"), "file", () -> frame.navigate(AppConfig.PAGE_NOTES));
+        addQuickAction(Messages.tr("New habit"), "check", () -> frame.navigate(AppConfig.PAGE_HABITS));
+        addQuickAction(Messages.tr("Start focus"), "clock", () -> frame.startFocus(null, null));
+        addQuickAction(Messages.tr("Open Calendar"), "grid", () -> frame.navigate(AppConfig.PAGE_CALENDAR));
+    }
+
+    private void addQuickAction(String label, String icon, Runnable action) {
+        JButton b = Ui.ghost(label, Icons.get(icon, 14));
+        b.addActionListener(e -> action.run());
+        quickActionsBody.add(b);
+    }
+
+    private List<JComponent> buildPinnedNoteRows() {
+        List<JComponent> rows = new ArrayList<JComponent>();
+        try {
+            List<com.studyworkspace.model.Note> notes = context.getNoteService().findAll(null, null);
+            for (int i = 0; i < notes.size() && rows.size() < 4; i++) {
+                final com.studyworkspace.model.Note n = notes.get(i);
+                if (!n.isPinned()) continue;
+                RoundPanel row = rowPanel();
+                JPanel info = transparent(new GridBagLayout());
+                String icon = n.getIcon() == null || n.getIcon().trim().isEmpty() ? "" : (n.getIcon() + " ");
+                addAt(info, Ui.title(icon + text(n.getTitle(), Messages.tr("Untitled note"))), 0, 0, 0);
+                String detail = (n.getSubjectName() == null || n.getSubjectName().trim().isEmpty() ? Messages.tr("No subject") : n.getSubjectName())
+                        + "  |  " + (n.getUpdatedAt() == null ? "" : DateUtils.format(n.getUpdatedAt(), "dd/MM HH:mm"));
+                addAt(info, Ui.subtitle(detail), 1, 4, 0);
+                row.add(info, BorderLayout.CENTER);
+                row.addMouseListener(new MouseAdapter() { @Override public void mouseClicked(MouseEvent e) { frame.openNote(n.getId()); } });
+                rows.add(row);
+            }
+        } catch (RuntimeException e) { }
+        return rows;
+    }
+    private List<JComponent> buildNoteRows() {
+        List<JComponent> rows = new ArrayList<JComponent>();
+        try {
+            List<com.studyworkspace.model.Note> notes = context.getNoteService().findAll(null, null);
+            int limit = Math.min(4, notes.size());
+            for (int i = 0; i < limit; i++) {
+                final com.studyworkspace.model.Note n = notes.get(i);
+                RoundPanel row = rowPanel();
+                JPanel info = transparent(new GridBagLayout());
+                String icon = n.getIcon() == null || n.getIcon().trim().isEmpty() ? "" : (n.getIcon() + " ");
+                addAt(info, Ui.title(icon + text(n.getTitle(), Messages.tr(Messages.tr("Untitled note")))), 0, 0, 0);
+                String detail = (n.getSubjectName() == null || n.getSubjectName().trim().isEmpty() ? Messages.tr(Messages.tr("No subject")) : n.getSubjectName())
+                        + "  •  " + (n.getUpdatedAt() == null ? "" : DateUtils.format(n.getUpdatedAt(), "dd/MM HH:mm"));
+                addAt(info, Ui.subtitle(detail), 1, 4, 0);
+                row.add(info, BorderLayout.CENTER);
+                row.addMouseListener(new MouseAdapter() { @Override public void mouseClicked(MouseEvent e) { frame.openNote(n.getId()); } });
+                rows.add(row);
+            }
+        } catch (RuntimeException e) { }
+        return rows;
     }
 
     private interface RowFactory<T> {

@@ -43,6 +43,8 @@ public class ExportService {
         appendSection(json, "tags", exports.tags(), 4);
         appendSection(json, "reminders", exports.reminders(), 4);
         appendSection(json, "focusSessions", exports.focusSessions(), 4);
+        appendSection(json, "notes", exports.notes(), 4);
+        appendSection(json, "habits", exports.habits(), 4);
         if (json.charAt(json.length() - 2) == ',') {
             json.deleteCharAt(json.length() - 2);
         }
@@ -203,5 +205,7 @@ public class ExportService {
         Iterable<?> tags();
         Iterable<?> reminders();
         Iterable<?> focusSessions();
+        Iterable<?> notes();
+        Iterable<?> habits();
     }
 }

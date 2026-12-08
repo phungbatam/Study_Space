@@ -34,7 +34,18 @@ public class PomodoroService {
     public int countdownMinutes() { return setting("focus.countdownMinutes", 10, 1, 240); }
 
     public PomodoroSession complete(LocalDateTime start, LocalDateTime end, Integer subjectId,
+                                    Integer topicId, Integer taskId, PomodoroMode mode, String notes) {
+        return complete(start, end, subjectId, topicId, taskId, mode, notes, null);
+    }
+
+    public PomodoroSession complete(LocalDateTime start, LocalDateTime end, Integer subjectId,
                                     Integer taskId, PomodoroMode mode, String notes) {
+        return complete(start, end, subjectId, null, taskId, mode, notes, null);
+    }
+
+    public PomodoroSession complete(LocalDateTime start, LocalDateTime end, Integer subjectId,
+                                    Integer topicId, Integer taskId, PomodoroMode mode, String notes,
+                                    Integer plannedDurationMinutes) {
         if (start == null || end == null || end.isBefore(start)) {
             throw new ValidationException("A completed session needs a valid start and end time.");
         }
@@ -46,6 +57,7 @@ public class PomodoroService {
         session.setStart(start);
         session.setEnd(end);
         session.setSubjectId(subjectId);
+        session.setTopicId(topicId);
         session.setTaskId(taskId);
         session.setMode(mode);
         session.setDurationMinutes(minutes);
@@ -56,10 +68,12 @@ public class PomodoroService {
         if (mode == PomodoroMode.FOCUS) {
             StudySession study = new StudySession();
             study.setSubjectId(subjectId);
+            study.setTopicId(topicId);
             study.setStart(start);
             study.setEnd(end);
             study.setDurationMinutes(minutes);
-            String label = notes == null || notes.trim().isEmpty() ? "" : " — " + notes.trim();
+            study.setPlannedDurationMinutes(plannedDurationMinutes);
+            String label = notes == null || notes.trim().isEmpty() ? "" : " - " + notes.trim();
             study.setNotes("Pomodoro focus" + label);
             sessionRepository.insert(study, Integer.valueOf(id));
         }
@@ -76,6 +90,10 @@ public class PomodoroService {
 
     public long focusMinutes(LocalDateTime from, LocalDateTime to) {
         return repository.focusMinutesBetween(from, to);
+    }
+
+    public StudySession findLinkedStudySession(int pomodoroId) {
+        return sessionRepository.findByPomodoroId(pomodoroId);
     }
 
     public void deleteSession(int id) {

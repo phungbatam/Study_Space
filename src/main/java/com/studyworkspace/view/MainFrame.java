@@ -43,6 +43,8 @@ import com.studyworkspace.view.dialogs.CommandPaletteDialog;
 import com.studyworkspace.view.dialogs.Dialogs;
 import com.studyworkspace.view.pages.CalendarPanel;
 import com.studyworkspace.view.pages.FocusPanel;
+import com.studyworkspace.view.pages.HabitsPanel;
+import com.studyworkspace.view.pages.NotesPanel;
 import com.studyworkspace.view.pages.HomePanel;
 import com.studyworkspace.view.pages.InsightsPanel;
 import com.studyworkspace.view.pages.MusicPanel;
@@ -50,6 +52,7 @@ import com.studyworkspace.view.dialogs.QuickFindDialog;
 import com.studyworkspace.view.dialogs.SecurityDialog;
 import com.studyworkspace.view.pages.SettingsPanel;
 import com.studyworkspace.view.pages.StudyManagerPanel;
+import com.studyworkspace.view.pages.StudySessionHistoryPanel;
 import com.studyworkspace.view.pages.TimetablePanel;
 
 public class MainFrame extends JFrame {
@@ -100,6 +103,9 @@ public class MainFrame extends JFrame {
         navigation.register(AppConfig.PAGE_TIMETABLE, "Timetable", new TimetablePanel(context, this));
         navigation.register(AppConfig.PAGE_STUDY, "Study Manager", new StudyManagerPanel(context, this));
         navigation.register(AppConfig.PAGE_FOCUS, "Focus", new FocusPanel(context, this));
+        navigation.register(AppConfig.PAGE_SESSIONS, "Sessions", new StudySessionHistoryPanel(context, this));
+        navigation.register(AppConfig.PAGE_NOTES, "Notes", new NotesPanel(context, this));
+        navigation.register(AppConfig.PAGE_HABITS, "Habits", new HabitsPanel(context, this));
         navigation.register(AppConfig.PAGE_INSIGHTS, "Insights", new InsightsPanel(context, this));
         navigation.register(AppConfig.PAGE_MUSIC, "Music", new MusicPanel(context, this));
         navigation.register(AppConfig.PAGE_SETTINGS, "Settings", new SettingsPanel(context, this));
@@ -152,6 +158,25 @@ public class MainFrame extends JFrame {
         Localization.applyWindow(this);
     }
 
+    public void openSubjectDetail(com.studyworkspace.model.Subject subject) {
+        if (subject == null) return;
+        navigate(AppConfig.PAGE_STUDY);
+        JComponent view = navigation.view(AppConfig.PAGE_STUDY);
+        if (view instanceof StudyManagerPanel) {
+            ((StudyManagerPanel) view).openSubjectDetail(subject);
+        }
+    }
+
+    public void openSubjectTopic(int subjectId, Integer topicId) {
+        com.studyworkspace.model.Subject subject = context.getSubjectService().findById(subjectId);
+        if (subject == null) return;
+        openSubjectDetail(subject);
+        JComponent view = navigation.view(AppConfig.PAGE_STUDY);
+        if (view instanceof StudyManagerPanel) {
+            ((StudyManagerPanel) view).openSubjectTopic(subjectId, topicId);
+        }
+    }
+
     public void navigate(String page) {
         navigation.show(page);
         lastPage = navigation.current();
@@ -198,6 +223,22 @@ public class MainFrame extends JFrame {
         }
     }
 
+    public void openSessionHistory(Integer subjectId, Integer topicId, String sourceType) {
+        navigate(AppConfig.PAGE_SESSIONS);
+        javax.swing.JComponent view = navigation.view(AppConfig.PAGE_SESSIONS);
+        if (view instanceof com.studyworkspace.view.pages.StudySessionHistoryPanel) {
+            ((com.studyworkspace.view.pages.StudySessionHistoryPanel) view).applyFilters(subjectId, topicId, sourceType);
+        }
+    }
+
+    public void openNote(int noteId) {
+        navigate(AppConfig.PAGE_NOTES);
+        JComponent view = navigation.view(AppConfig.PAGE_NOTES);
+        if (view instanceof com.studyworkspace.view.pages.NotesPanel) {
+            ((com.studyworkspace.view.pages.NotesPanel) view).openNote(noteId);
+        }
+    }
+
     private void registerCommands() {
         commands.register(new Command("palette.open", "Command Palette", "General",
                 "Search and run any StudySpace command", "commands actions run", "Ctrl+Shift+P",
@@ -233,9 +274,16 @@ public class MainFrame extends JFrame {
                 () -> navigate(AppConfig.PAGE_STUDY)));
         commands.register(new Command("nav.focus", "Go to Focus", "Navigation", "Open the Focus page",
                 "timer pomodoro", "Ctrl+4", () -> navigate(AppConfig.PAGE_FOCUS)));
+        commands.register(new Command("nav.sessions", "Go to Sessions", "Navigation",
+                "Open study session history", "history reflection sessions", "Ctrl+9",
+                () -> navigate(AppConfig.PAGE_SESSIONS)));
         commands.register(new Command("nav.insights", "Go to Insights", "Navigation",
                 "Open the Insights page", "statistics charts", "Ctrl+5", () -> navigate(AppConfig.PAGE_INSIGHTS)));
-        commands.register(new Command("nav.music", "Go to Music", "Navigation", "Open the Music page",
+        commands.register(new Command("nav.notes", "Go to Notes", "Navigation", "Open the Notes page",
+                "notes journal write", "Ctrl+0", () -> navigate(AppConfig.PAGE_NOTES)));
+        commands.register(new Command("nav.habits", "Go to Habits", "Navigation", "Open the Habits page",
+                "habits routine tracker", "Ctrl+H", () -> navigate(AppConfig.PAGE_HABITS)));
+                commands.register(new Command("nav.music", "Go to Music", "Navigation", "Open the Music page",
                 "audio ambient focus sounds", "Ctrl+6", () -> navigate(AppConfig.PAGE_MUSIC)));
         commands.register(new Command("nav.settings", "Go to Settings", "Navigation",
                 "Open the Settings page", "preferences appearance backup", "Ctrl+7",

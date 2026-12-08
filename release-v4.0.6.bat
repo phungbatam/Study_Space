@@ -3,7 +3,7 @@ setlocal EnableExtensions
 cd /d "%~dp0"
 
 set "VERSION=%~1"
-if not defined VERSION set "VERSION=v4.0.6"
+if not defined VERSION set "VERSION=v4.0.7"
 if /i not "%VERSION:~0,1%"=="v" set "VERSION=v%VERSION%"
 
 set "TARGET=%~2"

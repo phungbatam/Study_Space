@@ -17,8 +17,11 @@ import com.studyworkspace.model.Task;
 import com.studyworkspace.utils.DateUtils;
 
 public class TaskRepository extends JdbcRepository {
-    private static final String SELECT = "SELECT t.*, COALESCE(sub.name, '') AS subject_name FROM tasks t " +
-            "LEFT JOIN subjects sub ON sub.id = t.subject_id";
+    private static final String SELECT = "SELECT t.*, COALESCE(sub.name, '') AS subject_name, " +
+            "COALESCE(top.name, '') AS topic_name, " +
+            "(SELECT COUNT(*) FROM tasks c WHERE c.parent_task_id = t.id) AS child_count " +
+            "FROM tasks t LEFT JOIN subjects sub ON sub.id = t.subject_id " +
+            "LEFT JOIN subject_topics top ON top.id = t.topic_id";
 
     public List<Task> findAll() {
         return query(this::findAll);
@@ -123,6 +126,95 @@ public class TaskRepository extends JdbcRepository {
         }
     }
 
+    public List<Task> findSubtasks(Integer parentId) {
+        return query(connection -> findSubtasks(connection, parentId));
+    }
+
+    public List<Task> findSubtasks(Connection connection, Integer parentId) throws SQLException {
+        if (parentId == null) {
+            try (PreparedStatement ps = connection.prepareStatement(SELECT +
+                    " WHERE t.parent_task_id IS NULL ORDER BY t.sort_order, t.id")) {
+                return collect(ps);
+            }
+        }
+        try (PreparedStatement ps = connection.prepareStatement(SELECT +
+                " WHERE t.parent_task_id = ? ORDER BY t.sort_order, t.id")) {
+            ps.setInt(1, parentId.intValue());
+            return collect(ps);
+        }
+    }
+
+    public void saveSortOrder(int id, int sortOrder) {
+        execute(connection -> {
+            try (PreparedStatement ps = connection.prepareStatement(
+                    "UPDATE tasks SET sort_order = ?, updated_at = ? WHERE id = ?")) {
+                ps.setInt(1, sortOrder);
+                ps.setString(2, LocalDateTime.now().toString());
+                ps.setInt(3, id);
+                ps.executeUpdate();
+            }
+        });
+    }
+
+    public List<Integer> findDependencyIds(int taskId) {
+        return query(connection -> findDependencyIds(connection, taskId));
+    }
+
+    public List<Integer> findDependencyIds(Connection connection, int taskId) throws SQLException {
+        List<Integer> ids = new ArrayList<Integer>();
+        try (PreparedStatement ps = connection.prepareStatement(
+                "SELECT depends_on_task_id FROM task_dependencies WHERE task_id = ? ORDER BY created_at")) {
+            ps.setInt(1, taskId);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    ids.add(Integer.valueOf(rs.getInt(1)));
+                }
+            }
+        }
+        return ids;
+    }
+
+    public void replaceDependencies(Connection connection, int taskId, List<Integer> dependencyIds) throws SQLException {
+        try (PreparedStatement ps = connection.prepareStatement(
+                "DELETE FROM task_dependencies WHERE task_id = ?")) {
+            ps.setInt(1, taskId);
+            ps.executeUpdate();
+        }
+        if (dependencyIds == null || dependencyIds.isEmpty()) {
+            return;
+        }
+        String now = LocalDateTime.now().toString();
+        try (PreparedStatement ps = connection.prepareStatement(
+                "INSERT OR IGNORE INTO task_dependencies(task_id, depends_on_task_id, created_at) VALUES (?, ?, ?)")) {
+            for (Integer dependencyId : dependencyIds) {
+                if (dependencyId == null || dependencyId.intValue() == taskId) {
+                    continue;
+                }
+                ps.setInt(1, taskId);
+                ps.setInt(2, dependencyId.intValue());
+                ps.setString(3, now);
+                ps.executeUpdate();
+            }
+        }
+    }
+
+    public void replaceDependencies(int taskId, List<Integer> dependencyIds) {
+        execute(connection -> replaceDependencies(connection, taskId, dependencyIds));
+    }
+
+    public boolean isBlockedByOpenDependency(int taskId) {
+        return query(connection -> {
+            try (PreparedStatement ps = connection.prepareStatement(
+                    "SELECT COUNT(*) FROM task_dependencies d JOIN tasks t ON t.id = d.depends_on_task_id " +
+                            "WHERE d.task_id = ? AND t.status NOT IN ('COMPLETED', 'CANCELLED')")) {
+                ps.setInt(1, taskId);
+                try (ResultSet rs = ps.executeQuery()) {
+                    return rs.next() && rs.getInt(1) > 0;
+                }
+            }
+        });
+    }
+
     public Optional<Task> findById(int id) {
         return query(connection -> findById(connection, id));
     }
@@ -131,7 +223,12 @@ public class TaskRepository extends JdbcRepository {
         try (PreparedStatement ps = connection.prepareStatement(SELECT + " WHERE t.id = ?")) {
             ps.setInt(1, id);
             try (ResultSet rs = ps.executeQuery()) {
-                return rs.next() ? Optional.of(map(rs)) : Optional.empty();
+                if (!rs.next()) {
+                    return Optional.empty();
+                }
+                Task task = map(rs);
+                task.getDependencyIds().addAll(findDependencyIds(connection, id));
+                return Optional.of(task);
             }
         }
     }
@@ -142,10 +239,11 @@ public class TaskRepository extends JdbcRepository {
 
     public int insert(Connection connection, Task task) throws SQLException {
         try (PreparedStatement ps = connection.prepareStatement(
-                "INSERT INTO tasks(subject_id, title, description, notes, created_at, due_at, priority, status, " +
+                "INSERT INTO tasks(subject_id, topic_id, title, description, notes, created_at, due_at, priority, status, " +
                         "completed_at, updated_at, recurrence, recurrence_interval, custom_days, recurrence_end, " +
-                        "plan_date, start_at, reminder_lead_minutes, reminder_reference) " +
-                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        "plan_date, start_at, reminder_lead_minutes, reminder_reference, estimated_minutes, " +
+                        "actual_minutes, sort_order, parent_task_id) " +
+                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 Statement.RETURN_GENERATED_KEYS)) {
             writeTask(ps, task, true);
             ps.executeUpdate();
@@ -161,12 +259,13 @@ public class TaskRepository extends JdbcRepository {
 
     public void update(Connection connection, Task task) throws SQLException {
         try (PreparedStatement ps = connection.prepareStatement(
-                "UPDATE tasks SET subject_id = ?, title = ?, description = ?, notes = ?, due_at = ?, priority = ?, " +
+                "UPDATE tasks SET subject_id = ?, topic_id = ?, title = ?, description = ?, notes = ?, due_at = ?, priority = ?, " +
                         "status = ?, completed_at = ?, updated_at = ?, recurrence = ?, recurrence_interval = ?, " +
                         "custom_days = ?, recurrence_end = ?, plan_date = ?, start_at = ?, reminder_lead_minutes = ?, " +
-                        "reminder_reference = ? WHERE id = ?")) {
+                        "reminder_reference = ?, estimated_minutes = ?, actual_minutes = ?, sort_order = ?, " +
+                        "parent_task_id = ? WHERE id = ?")) {
             writeTask(ps, task, false);
-            ps.setInt(18, task.getId());
+            ps.setInt(23, task.getId());
             ps.executeUpdate();
         }
     }
@@ -188,40 +287,36 @@ public class TaskRepository extends JdbcRepository {
         } else {
             ps.setInt(1, task.getSubjectId());
         }
-        ps.setString(2, task.getTitle());
-        ps.setString(3, task.getDescription());
-        ps.setString(4, task.getNotes());
-        if (insert) {
-            String now = LocalDateTime.now().toString();
-            ps.setString(5, now);
-            ps.setString(6, DateUtils.toStorage(task.getDueAt()));
-            ps.setString(7, task.getPriority().name());
-            ps.setString(8, task.getStatus().name());
-            ps.setString(9, DateUtils.toStorage(task.getCompletedAt()));
-            ps.setString(10, now);
-            ps.setString(11, task.getRecurrence().name());
-            ps.setInt(12, task.getInterval());
-            ps.setString(13, task.getCustomDays());
-            ps.setString(14, DateUtils.toStorage(task.getRecurrenceEnd()));
-            ps.setString(15, DateUtils.toStorage(task.getPlanDate()));
-            ps.setString(16, DateUtils.toStorage(task.getStartAt()));
-            setNullableInt(ps, 17, task.getReminderLeadMinutes());
-            ps.setString(18, task.getReminderReference().name());
+        if (task.getTopicId() == null) {
+            ps.setNull(2, java.sql.Types.INTEGER);
         } else {
-            ps.setString(5, DateUtils.toStorage(task.getDueAt()));
-            ps.setString(6, task.getPriority().name());
-            ps.setString(7, task.getStatus().name());
-            ps.setString(8, DateUtils.toStorage(task.getCompletedAt()));
-            ps.setString(9, LocalDateTime.now().toString());
-            ps.setString(10, task.getRecurrence().name());
-            ps.setInt(11, task.getInterval());
-            ps.setString(12, task.getCustomDays());
-            ps.setString(13, DateUtils.toStorage(task.getRecurrenceEnd()));
-            ps.setString(14, DateUtils.toStorage(task.getPlanDate()));
-            ps.setString(15, DateUtils.toStorage(task.getStartAt()));
-            setNullableInt(ps, 16, task.getReminderLeadMinutes());
-            ps.setString(17, task.getReminderReference().name());
+            ps.setInt(2, task.getTopicId());
         }
+        ps.setString(3, task.getTitle());
+        ps.setString(4, task.getDescription());
+        ps.setString(5, task.getNotes());
+        String now = LocalDateTime.now().toString();
+        int index = 6;
+        if (insert) {
+            ps.setString(index++, now);
+        }
+        ps.setString(index++, DateUtils.toStorage(task.getDueAt()));
+        ps.setString(index++, task.getPriority().name());
+        ps.setString(index++, task.getStatus().name());
+        ps.setString(index++, DateUtils.toStorage(task.getCompletedAt()));
+        ps.setString(index++, now);
+        ps.setString(index++, task.getRecurrence().name());
+        ps.setInt(index++, task.getInterval());
+        ps.setString(index++, task.getCustomDays());
+        ps.setString(index++, DateUtils.toStorage(task.getRecurrenceEnd()));
+        ps.setString(index++, DateUtils.toStorage(task.getPlanDate()));
+        ps.setString(index++, DateUtils.toStorage(task.getStartAt()));
+        setNullableInt(ps, index++, task.getReminderLeadMinutes());
+        ps.setString(index++, task.getReminderReference().name());
+        setNullableInt(ps, index++, task.getEstimatedMinutes());
+        setNullableInt(ps, index++, task.getActualMinutes());
+        ps.setInt(index++, task.getSortOrder());
+        setNullableInt(ps, index++, task.getParentTaskId());
     }
 
     private List<Task> collect(PreparedStatement ps) throws SQLException {
@@ -239,6 +334,8 @@ public class TaskRepository extends JdbcRepository {
         task.setId(rs.getInt("id"));
         task.setSubjectId(nullableInt(rs, "subject_id"));
         task.setSubjectName(nullableString(rs, "subject_name"));
+        task.setTopicId(nullableInt(rs, "topic_id"));
+        task.setTopicName(nullableString(rs, "topic_name"));
         task.setTitle(nullableString(rs, "title"));
         task.setDescription(nullableString(rs, "description"));
         task.setNotes(nullableString(rs, "notes"));
@@ -256,6 +353,11 @@ public class TaskRepository extends JdbcRepository {
         task.setStartAt(DateUtils.parseDateTime(rs.getString("start_at")));
         task.setReminderLeadMinutes(nullableInt(rs, "reminder_lead_minutes"));
         task.setReminderReference(parseReminderReference(rs.getString("reminder_reference")));
+        task.setEstimatedMinutes(nullableInt(rs, "estimated_minutes"));
+        task.setActualMinutes(nullableInt(rs, "actual_minutes"));
+        task.setSortOrder(rs.getInt("sort_order"));
+        task.setParentTaskId(nullableInt(rs, "parent_task_id"));
+        task.setChildCount(rs.getInt("child_count"));
         return task;
     }
 

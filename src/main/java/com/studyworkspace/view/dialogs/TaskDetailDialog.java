@@ -54,6 +54,9 @@ public final class TaskDetailDialog {
             form.addField("Start time", new JLabel(task.getStartAt() == null
                     ? "—" : DateUtils.format(task.getStartAt(), "HH:mm")));
             form.addField("Deadline", new JLabel(DateUtils.dueLabel(task.getDueAt())));
+            form.addField("Parent task", new JLabel(task.getParentTaskId() == null ? "None" : "#" + task.getParentTaskId()));
+            form.addField("Subtasks", new JLabel(String.valueOf(task.getChildCount())));
+            form.addField("Depends on", new JLabel(task.getDependencyIds().isEmpty() ? "None" : task.getDependencyIds().toString()));
             form.addField("Reminder", new JLabel(reminderLabel(task)));
             form.addField("Repeat", new JLabel(repeatLabel(task)));
             form.addField("Created", new JLabel(timestamp(task.getCreatedAt())));
@@ -115,12 +118,13 @@ public final class TaskDetailDialog {
         }
 
         private JPanel buildButtons() {
-            JPanel buttons = new JPanel(new java.awt.GridLayout(1, 4, 8, 0));
+            JPanel buttons = new JPanel(new java.awt.GridLayout(1, 5, 8, 0));
             buttons.setOpaque(false);
             buttons.setBorder(BorderFactory.createCompoundBorder(
                     BorderFactory.createMatteBorder(1, 0, 0, 0, ThemeManager.border()),
                     new EmptyBorder(12, 16, 12, 16)));
             buttons.add(actionButton("Edit", DetailAction.EDIT, true));
+            buttons.add(actionButton("Add subtask", DetailAction.ADD_SUBTASK, false));
             buttons.add(actionButton("Toggle complete", DetailAction.TOGGLE_COMPLETE, false));
             buttons.add(actionButton("Delete", DetailAction.DELETE, false));
             buttons.add(actionButton("Close", DetailAction.CLOSE, false));

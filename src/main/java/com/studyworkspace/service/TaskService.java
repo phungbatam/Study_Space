@@ -84,21 +84,38 @@ public class TaskService {
                 && !task.getStartAt().toLocalDate().equals(task.getPlanDate())) {
             throw new ValidationException("Planned date must match the task start time.");
         }
+        if (task.getParentTaskId() != null && task.getParentTaskId().intValue() == task.getId()
+                && task.getId() != 0) {
+            throw new ValidationException("A task cannot be its own parent.");
+        }
+        for (Integer dependencyId : task.getDependencyIds()) {
+            if (dependencyId != null && dependencyId.intValue() == task.getId() && task.getId() != 0) {
+                throw new ValidationException("A task cannot depend on itself.");
+            }
+        }
         if (task.getStatus() == TaskStatus.COMPLETED && task.getCompletedAt() == null) {
             task.setCompletedAt(LocalDateTime.now());
         } else if (task.getStatus() != TaskStatus.COMPLETED) {
             task.setCompletedAt(null);
+        }
+        if (task.getId() != 0) {
+            ensureNoDependencyCycle(task.getId(), task.getDependencyIds());
         }
         Task previous = task.getId() == 0 ? null : repository.findById(task.getId()).orElse(null);
         if (task.getId() == 0) {
             if (task.getCreatedAt() == null) {
                 task.setCreatedAt(LocalDateTime.now());
             }
+            if (task.getSortOrder() == 0) {
+                task.setSortOrder(nextSortOrder(task.getParentTaskId()));
+            }
             int id = repository.insert(task);
             task.setId(id);
+            repository.replaceDependencies(id, task.getDependencyIds());
             activityRepository.log("task", id, "created", "Created task " + task.getTitle());
         } else {
             repository.update(task);
+            repository.replaceDependencies(task.getId(), task.getDependencyIds());
             activityRepository.log("task", task.getId(), "updated", "Updated task " + task.getTitle());
             logFieldChanges(previous, task);
         }
@@ -107,10 +124,87 @@ public class TaskService {
         return task;
     }
 
+    public List<Task> findSubtasks(int parentId) {
+        List<Task> tasks = repository.findSubtasks(Integer.valueOf(parentId));
+        tagService.hydrateTasks(tasks);
+        return tasks;
+    }
+
+    public List<Task> findTopLevel() {
+        List<Task> tasks = repository.findSubtasks(null);
+        tagService.hydrateTasks(tasks);
+        return tasks;
+    }
+
+    public void setParent(int id, Integer parentId) {
+        if (parentId != null && parentId.intValue() == id) {
+            throw new ValidationException("A task cannot be its own parent.");
+        }
+        Task task = findById(id);
+        task.setParentTaskId(parentId);
+        save(task);
+    }
+
+    public void setDependencies(int id, List<Integer> dependencyIds) {
+        findById(id);
+        ensureNoDependencyCycle(id, dependencyIds);
+        repository.replaceDependencies(id, dependencyIds);
+        activityRepository.log("task", id, "dependencies", "Updated task dependencies");
+        eventBus.publish(DataEvents.TASKS);
+    }
+
+    public List<Integer> dependencies(int id) {
+        return repository.findDependencyIds(id);
+    }
+
+    public void reorder(List<Integer> orderedIds) {
+        if (orderedIds == null) {
+            return;
+        }
+        for (int i = 0; i < orderedIds.size(); i++) {
+            Integer taskId = orderedIds.get(i);
+            if (taskId != null) {
+                repository.saveSortOrder(taskId.intValue(), i);
+            }
+        }
+        eventBus.publish(DataEvents.TASKS);
+    }
+
+    private int nextSortOrder(Integer parentId) {
+        int max = 0;
+        for (Task sibling : repository.findSubtasks(parentId)) {
+            int order = sibling.getSortOrder();
+            if (order > max) {
+                max = order;
+            }
+        }
+        return max + 10;
+    }
+
+    private void ensureNoDependencyCycle(int taskId, List<Integer> dependencyIds) {
+        if (dependencyIds == null) {
+            return;
+        }
+        List<Integer> pending = new ArrayList<Integer>(dependencyIds);
+        List<Integer> visited = new ArrayList<Integer>();
+        while (!pending.isEmpty()) {
+            Integer current = pending.remove(0);
+            if (current == null || visited.contains(current)) {
+                continue;
+            }
+            if (current.intValue() == taskId) {
+                throw new ValidationException("Task dependencies cannot form a cycle.");
+            }
+            visited.add(current);
+            pending.addAll(repository.findDependencyIds(current.intValue()));
+        }
+    }
+
     public Task duplicate(int id) {
         Task source = findById(id);
         Task copy = new Task();
         copy.setSubjectId(source.getSubjectId());
+        copy.setTopicId(source.getTopicId());
         copy.setTitle(source.getTitle());
         copy.setDescription(source.getDescription());
         copy.setNotes(source.getNotes());
@@ -125,6 +219,8 @@ public class TaskService {
         copy.setRemindBeforeMinutes(source.getRemindBeforeMinutes());
         copy.setReminderLeadMinutes(source.getReminderLeadMinutes());
         copy.setReminderReference(source.getReminderReference());
+        copy.setEstimatedMinutes(source.getEstimatedMinutes());
+        copy.setParentTaskId(source.getParentTaskId());
         save(copy);
         List<Integer> tagIds = new ArrayList<Integer>();
         for (Tag tag : tagService.tagsForTask(source.getId())) {
@@ -227,6 +323,10 @@ public class TaskService {
 
     private void changeStatus(Task task, TaskStatus status) {
         TaskStatus previous = task.getStatus();
+        if (status == TaskStatus.COMPLETED && previous != TaskStatus.COMPLETED
+                && repository.isBlockedByOpenDependency(task.getId())) {
+            throw new ValidationException("Complete the task's prerequisites before marking it done.");
+        }
         task.setStatus(status);
         save(task);
         if (status == TaskStatus.COMPLETED && previous != TaskStatus.COMPLETED) {

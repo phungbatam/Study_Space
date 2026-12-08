@@ -197,6 +197,17 @@ public final class QuickFindDialog {
                 }
             }
 
+            for (com.studyworkspace.model.Note note : context.getNoteService().findAll(query, null)) {
+                final int noteId = note.getId();
+                add(new Result("Note", safe(note.getTitle()), "Open page", AppConfig.PAGE_NOTES, null,
+                        () -> frame.openNote(noteId)));
+            }
+            for (com.studyworkspace.model.Habit habit : context.getHabitService().findAll(true)) {
+                if (matches(needle, habit.getName(), habit.getDescription())) {
+                    add(new Result("Habit", safe(habit.getName()), "Open habit tracker", AppConfig.PAGE_HABITS, null,
+                            () -> frame.navigate(AppConfig.PAGE_HABITS)));
+                }
+            }
             for (Document document : context.getDocumentService().search(query, null, null, null, false)) {
                 String subtitle = document.getFilePath() == null ? "Document" : document.getFilePath();
                 add(new Result("Document", safe(document.getName()), subtitle, AppConfig.PAGE_STUDY, "documents",
@@ -255,6 +266,8 @@ public final class QuickFindDialog {
             addPageCommand(needle, "Focus", "Go to Focus", "timer pomodoro", AppConfig.PAGE_FOCUS);
             addPageCommand(needle, "Insights", "Go to Insights", "statistics charts", AppConfig.PAGE_INSIGHTS);
             addPageCommand(needle, "Music", "Go to Music", "songs audio focus sounds ambient", AppConfig.PAGE_MUSIC);
+            addPageCommand(needle, "Notes", "Go to Notes", "notes journal write", AppConfig.PAGE_NOTES);
+            addPageCommand(needle, "Habits", "Go to Habits", "habits routine tracker", AppConfig.PAGE_HABITS);
             addPageCommand(needle, "Settings", "Go to Settings", "preferences appearance backup",
                     AppConfig.PAGE_SETTINGS);
         }

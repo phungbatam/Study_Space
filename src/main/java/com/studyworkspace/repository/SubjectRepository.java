@@ -15,7 +15,7 @@ import com.studyworkspace.utils.DateUtils;
 
 public class SubjectRepository extends JdbcRepository {
     private static final String[] SUBJECT_TABLES = {
-            "tasks", "schedules", "goals", "documents", "study_sessions", "pomodoro_sessions"
+            "tasks", "schedules", "goals", "documents", "study_sessions", "pomodoro_sessions", "subject_topics"
     };
 
     public List<Subject> findAll() {
@@ -24,7 +24,7 @@ public class SubjectRepository extends JdbcRepository {
 
     public List<Subject> findAll(Connection connection) throws SQLException {
         List<Subject> result = new ArrayList<Subject>();
-        try (PreparedStatement ps = connection.prepareStatement("SELECT * FROM subjects ORDER BY name COLLATE NOCASE")) {
+        try (PreparedStatement ps = connection.prepareStatement("SELECT * FROM subjects ORDER BY sort_order, name COLLATE NOCASE")) {
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
                     result.add(map(rs));
@@ -54,16 +54,23 @@ public class SubjectRepository extends JdbcRepository {
     public int insert(Connection connection, Subject subject) throws SQLException {
         String now = LocalDateTime.now().toString();
         try (PreparedStatement ps = connection.prepareStatement(
-                "INSERT INTO subjects(name, description, color, start_date, goal, notes, created_at, updated_at) " +
-                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?)", Statement.RETURN_GENERATED_KEYS)) {
+                "INSERT INTO subjects(name, description, color, start_date, goal, notes, teacher, icon, objectives, " +
+                        "target_date, status, sort_order, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                Statement.RETURN_GENERATED_KEYS)) {
             ps.setString(1, subject.getName());
             ps.setString(2, subject.getDescription());
             ps.setString(3, subject.getColor());
             ps.setString(4, DateUtils.toStorage(subject.getStartDate()));
             ps.setString(5, subject.getGoal());
             ps.setString(6, subject.getNotes());
-            ps.setString(7, now);
-            ps.setString(8, now);
+            ps.setString(7, subject.getTeacher());
+            ps.setString(8, subject.getIcon());
+            ps.setString(9, subject.getObjectives());
+            ps.setString(10, DateUtils.toStorage(subject.getTargetDate()));
+            ps.setString(11, subject.getStatus().name());
+            ps.setInt(12, subject.getSortOrder());
+            ps.setString(13, now);
+            ps.setString(14, now);
             ps.executeUpdate();
             try (ResultSet keys = ps.getGeneratedKeys()) {
                 return keys.next() ? keys.getInt(1) : 0;
@@ -77,15 +84,22 @@ public class SubjectRepository extends JdbcRepository {
 
     public void update(Connection connection, Subject subject) throws SQLException {
         try (PreparedStatement ps = connection.prepareStatement(
-                "UPDATE subjects SET name = ?, description = ?, color = ?, start_date = ?, goal = ?, notes = ?, updated_at = ? WHERE id = ?")) {
+                "UPDATE subjects SET name = ?, description = ?, color = ?, start_date = ?, goal = ?, notes = ?, " +
+                        "teacher = ?, icon = ?, objectives = ?, target_date = ?, status = ?, sort_order = ?, updated_at = ? WHERE id = ?")) {
             ps.setString(1, subject.getName());
             ps.setString(2, subject.getDescription());
             ps.setString(3, subject.getColor());
             ps.setString(4, DateUtils.toStorage(subject.getStartDate()));
             ps.setString(5, subject.getGoal());
             ps.setString(6, subject.getNotes());
-            ps.setString(7, LocalDateTime.now().toString());
-            ps.setInt(8, subject.getId());
+            ps.setString(7, subject.getTeacher());
+            ps.setString(8, subject.getIcon());
+            ps.setString(9, subject.getObjectives());
+            ps.setString(10, DateUtils.toStorage(subject.getTargetDate()));
+            ps.setString(11, subject.getStatus().name());
+            ps.setInt(12, subject.getSortOrder());
+            ps.setString(13, LocalDateTime.now().toString());
+            ps.setInt(14, subject.getId());
             ps.executeUpdate();
         }
     }
@@ -145,6 +159,18 @@ public class SubjectRepository extends JdbcRepository {
         subject.setStartDate(DateUtils.parseDate(rs.getString("start_date")));
         subject.setGoal(nullableString(rs, "goal"));
         subject.setNotes(nullableString(rs, "notes"));
+        subject.setTeacher(nullableString(rs, "teacher"));
+        subject.setIcon(nullableString(rs, "icon"));
+        subject.setObjectives(nullableString(rs, "objectives"));
+        subject.setTargetDate(DateUtils.parseDate(rs.getString("target_date")));
+        String status = rs.getString("status");
+        try {
+            subject.setStatus(status == null ? com.studyworkspace.model.SubjectStatus.ACTIVE
+                    : com.studyworkspace.model.SubjectStatus.valueOf(status));
+        } catch (IllegalArgumentException e) {
+            subject.setStatus(com.studyworkspace.model.SubjectStatus.ACTIVE);
+        }
+        subject.setSortOrder(rs.getInt("sort_order"));
         subject.setCreatedAt(nullableString(rs, "created_at"));
         subject.setUpdatedAt(nullableString(rs, "updated_at"));
         return subject;

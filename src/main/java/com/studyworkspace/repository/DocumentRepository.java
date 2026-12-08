@@ -16,8 +16,9 @@ import com.studyworkspace.utils.DateUtils;
 
 public class DocumentRepository extends JdbcRepository {
     private static final String SELECT = "SELECT d.*, COALESCE(f.name, 'Unfiled') AS folder_name, " +
-            "COALESCE(s.name, '') AS subject_name FROM documents d " +
-            "LEFT JOIN folders f ON f.id = d.folder_id LEFT JOIN subjects s ON s.id = d.subject_id";
+            "COALESCE(s.name, '') AS subject_name, COALESCE(top.name, '') AS topic_name FROM documents d " +
+            "LEFT JOIN folders f ON f.id = d.folder_id LEFT JOIN subjects s ON s.id = d.subject_id " +
+            "LEFT JOIN subject_topics top ON top.id = d.topic_id";
 
     public List<Document> findAll() {
         return query(this::findAll);
@@ -77,11 +78,11 @@ public class DocumentRepository extends JdbcRepository {
     public int insert(Connection connection, Document document) throws SQLException {
         String now = LocalDateTime.now().toString();
         try (PreparedStatement ps = connection.prepareStatement(
-                "INSERT INTO documents(folder_id, subject_id, name, file_path, storage_mode, format, file_size, added_at, updated_at, notes) " +
-                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", Statement.RETURN_GENERATED_KEYS)) {
-            writeDocument(ps, document, 10);
-            ps.setString(8, now);
+                "INSERT INTO documents(folder_id, subject_id, topic_id, name, file_path, storage_mode, format, file_size, added_at, updated_at, notes) " +
+                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", Statement.RETURN_GENERATED_KEYS)) {
+            writeDocument(ps, document, 11);
             ps.setString(9, now);
+            ps.setString(10, now);
             ps.executeUpdate();
             try (ResultSet keys = ps.getGeneratedKeys()) {
                 return keys.next() ? keys.getInt(1) : 0;
@@ -95,11 +96,11 @@ public class DocumentRepository extends JdbcRepository {
 
     public void update(Connection connection, Document document) throws SQLException {
         try (PreparedStatement ps = connection.prepareStatement(
-                "UPDATE documents SET folder_id = ?, subject_id = ?, name = ?, file_path = ?, storage_mode = ?, format = ?, " +
+                "UPDATE documents SET folder_id = ?, subject_id = ?, topic_id = ?, name = ?, file_path = ?, storage_mode = ?, format = ?, " +
                         "file_size = ?, updated_at = ?, notes = ? WHERE id = ?")) {
-            writeDocument(ps, document, 9);
-            ps.setString(8, LocalDateTime.now().toString());
-            ps.setInt(10, document.getId());
+            writeDocument(ps, document, 10);
+            ps.setString(9, LocalDateTime.now().toString());
+            ps.setInt(11, document.getId());
             ps.executeUpdate();
         }
     }
@@ -126,11 +127,16 @@ public class DocumentRepository extends JdbcRepository {
         } else {
             ps.setInt(2, document.getSubjectId());
         }
-        ps.setString(3, document.getName());
-        ps.setString(4, document.getFilePath());
-        ps.setString(5, document.getStorageMode().name());
-        ps.setString(6, document.getFormat());
-        ps.setLong(7, document.getFileSize());
+        if (document.getTopicId() == null) {
+            ps.setNull(3, java.sql.Types.INTEGER);
+        } else {
+            ps.setInt(3, document.getTopicId());
+        }
+        ps.setString(4, document.getName());
+        ps.setString(5, document.getFilePath());
+        ps.setString(6, document.getStorageMode().name());
+        ps.setString(7, document.getFormat());
+        ps.setLong(8, document.getFileSize());
         ps.setString(notesIndex, document.getNotes());
     }
 
@@ -143,6 +149,9 @@ public class DocumentRepository extends JdbcRepository {
         document.setSubjectId(rs.wasNull() ? null : subjectId);
         document.setFolderName(nullableString(rs, "folder_name"));
         document.setSubjectName(nullableString(rs, "subject_name"));
+        int topicId = rs.getInt("topic_id");
+        document.setTopicId(rs.wasNull() ? null : topicId);
+        document.setTopicName(nullableString(rs, "topic_name"));
         document.setName(nullableString(rs, "name"));
         document.setFilePath(nullableString(rs, "file_path"));
         String mode = rs.getString("storage_mode");

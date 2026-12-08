@@ -37,7 +37,7 @@ class MigrationV9Test {
         int sessionsBefore = count(database, "study_sessions");
         int activityBefore = count(database, "activity_logs");
 
-        Path backup = DatabaseBootstrap.initialize(database, tempDir.resolve("backups"));
+        Path backup = DatabaseBootstrap.initialize(database, tempDir.resolve("backups"), upTo(9));
 
         assertNotNull(backup);
         assertTrue(Files.isRegularFile(backup));
@@ -139,7 +139,7 @@ class MigrationV9Test {
         int activityBefore = count(database, "activity_logs");
         int remindersBefore = count(database, "reminders");
 
-        Path backup = DatabaseBootstrap.initialize(database, tempDir.resolve("actual-backups"));
+        Path backup = DatabaseBootstrap.initialize(database, tempDir.resolve("actual-backups"), upTo(9));
 
         assertNotNull(backup);
         MigrationBackup.verify(backup, 8);
@@ -281,6 +281,16 @@ class MigrationV9Test {
              ResultSet rs = statement.executeQuery("PRAGMA integrity_check")) {
             return rs.next() ? rs.getString(1) : "missing";
         }
+    }
+
+    static Map<Integer, String[]> upTo(int maxVersion) {
+        Map<Integer, String[]> migrations = new LinkedHashMap<Integer, String[]>(Migrations.all());
+        for (Integer version : new java.util.ArrayList<Integer>(migrations.keySet())) {
+            if (version.intValue() > maxVersion) {
+                migrations.remove(version);
+            }
+        }
+        return migrations;
     }
 
     private Path actualDatabasePath() {

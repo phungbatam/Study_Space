@@ -188,6 +188,117 @@ public final class Migrations {
                 "WHERE r.remind_at IS NOT NULL ORDER BY r.id",
             "INSERT OR IGNORE INTO settings(key, value) VALUES ('notifications.graceMinutes', '10')"
         });
+        migrations.put(10, new String[]{
+            "ALTER TABLE tasks ADD COLUMN estimated_minutes INTEGER",
+            "ALTER TABLE tasks ADD COLUMN actual_minutes INTEGER",
+            "ALTER TABLE tasks ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0",
+            "ALTER TABLE tasks ADD COLUMN parent_task_id INTEGER REFERENCES tasks(id) ON DELETE CASCADE",
+            "CREATE INDEX IF NOT EXISTS idx_tasks_parent ON tasks(parent_task_id, sort_order)",
+            "CREATE TABLE IF NOT EXISTS task_dependencies (" +
+                "task_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE, " +
+                "depends_on_task_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE, " +
+                "created_at TEXT NOT NULL, " +
+                "PRIMARY KEY (task_id, depends_on_task_id), " +
+                "CHECK (task_id <> depends_on_task_id))",
+            "CREATE INDEX IF NOT EXISTS idx_task_dependencies_depends ON task_dependencies(depends_on_task_id)",
+            "ALTER TABLE subjects ADD COLUMN teacher TEXT NOT NULL DEFAULT ''",
+            "ALTER TABLE subjects ADD COLUMN icon TEXT NOT NULL DEFAULT 'book'",
+            "ALTER TABLE subjects ADD COLUMN objectives TEXT NOT NULL DEFAULT ''",
+            "CREATE TABLE IF NOT EXISTS subject_topics (" +
+                "id INTEGER PRIMARY KEY AUTOINCREMENT, " +
+                "subject_id INTEGER NOT NULL REFERENCES subjects(id) ON DELETE CASCADE, " +
+                "parent_id INTEGER REFERENCES subject_topics(id) ON DELETE CASCADE, " +
+                "name TEXT NOT NULL, notes TEXT NOT NULL DEFAULT '', " +
+                "position INTEGER NOT NULL DEFAULT 0, progress INTEGER NOT NULL DEFAULT 0, " +
+                "created_at TEXT NOT NULL, updated_at TEXT NOT NULL)",
+            "CREATE INDEX IF NOT EXISTS idx_subject_topics_subject ON subject_topics(subject_id, parent_id, position)",
+            "ALTER TABLE study_sessions ADD COLUMN goal TEXT NOT NULL DEFAULT ''",
+            "ALTER TABLE study_sessions ADD COLUMN rating INTEGER",
+            "ALTER TABLE study_sessions ADD COLUMN mood TEXT NOT NULL DEFAULT ''"
+        });
+        migrations.put(11, new String[]{
+            "ALTER TABLE subjects ADD COLUMN target_date TEXT",
+            "ALTER TABLE subjects ADD COLUMN status TEXT NOT NULL DEFAULT 'ACTIVE'",
+            "ALTER TABLE subjects ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0",
+            "CREATE INDEX IF NOT EXISTS idx_subjects_status ON subjects(status, sort_order)",
+            "ALTER TABLE subject_topics ADD COLUMN kind TEXT NOT NULL DEFAULT 'TOPIC'",
+            "ALTER TABLE subject_topics ADD COLUMN description TEXT NOT NULL DEFAULT ''",
+            "ALTER TABLE subject_topics ADD COLUMN objectives TEXT NOT NULL DEFAULT ''",
+            "ALTER TABLE subject_topics ADD COLUMN status TEXT NOT NULL DEFAULT 'NOT_STARTED'",
+            "ALTER TABLE subject_topics ADD COLUMN priority TEXT NOT NULL DEFAULT 'MEDIUM'",
+            "ALTER TABLE subject_topics ADD COLUMN estimated_minutes INTEGER",
+            "ALTER TABLE subject_topics ADD COLUMN completed_at TEXT",
+            "CREATE TABLE IF NOT EXISTS subject_topic_tags (" +
+                "topic_id INTEGER NOT NULL REFERENCES subject_topics(id) ON DELETE CASCADE, " +
+                "tag_id INTEGER NOT NULL REFERENCES tags(id) ON DELETE CASCADE, " +
+                "PRIMARY KEY (topic_id, tag_id))",
+            "CREATE INDEX IF NOT EXISTS idx_subject_topic_tags_tag ON subject_topic_tags(tag_id)",
+            "ALTER TABLE tasks ADD COLUMN topic_id INTEGER REFERENCES subject_topics(id) ON DELETE SET NULL",
+            "ALTER TABLE study_sessions ADD COLUMN topic_id INTEGER REFERENCES subject_topics(id) ON DELETE SET NULL",
+            "ALTER TABLE goals ADD COLUMN topic_id INTEGER REFERENCES subject_topics(id) ON DELETE SET NULL",
+            "ALTER TABLE documents ADD COLUMN topic_id INTEGER REFERENCES subject_topics(id) ON DELETE SET NULL",
+            "CREATE INDEX IF NOT EXISTS idx_tasks_topic ON tasks(topic_id)",
+            "CREATE INDEX IF NOT EXISTS idx_study_sessions_topic ON study_sessions(topic_id)",
+            "CREATE INDEX IF NOT EXISTS idx_goals_topic ON goals(topic_id)",
+            "CREATE INDEX IF NOT EXISTS idx_documents_topic ON documents(topic_id)"
+        });
+        migrations.put(12, new String[]{
+            "ALTER TABLE pomodoro_sessions ADD COLUMN topic_id INTEGER REFERENCES subject_topics(id) ON DELETE SET NULL",
+            "CREATE INDEX IF NOT EXISTS idx_pomodoro_topic ON pomodoro_sessions(topic_id)"
+        });
+        migrations.put(13, new String[]{
+            "ALTER TABLE study_sessions ADD COLUMN planned_duration_minutes INTEGER",
+            "CREATE TABLE IF NOT EXISTS session_reflections (" +
+                "id INTEGER PRIMARY KEY AUTOINCREMENT, " +
+                "study_session_id INTEGER NOT NULL UNIQUE REFERENCES study_sessions(id) ON DELETE CASCADE, " +
+                "studied_content TEXT NOT NULL DEFAULT '', " +
+                "accomplishments TEXT NOT NULL DEFAULT '', " +
+                "difficulties TEXT NOT NULL DEFAULT '', " +
+                "next_steps TEXT NOT NULL DEFAULT '', " +
+                "additional_notes TEXT NOT NULL DEFAULT '', " +
+                "concentration_rating INTEGER, " +
+                "productivity_rating INTEGER, " +
+                "difficulty_rating INTEGER, " +
+                "objective_completed INTEGER, " +
+                "created_at TEXT NOT NULL, " +
+                "updated_at TEXT NOT NULL)",
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_session_reflections_session ON session_reflections(study_session_id)"
+        });
+        migrations.put(14, new String[]{
+            "CREATE TABLE IF NOT EXISTS notes (" +
+                "id INTEGER PRIMARY KEY AUTOINCREMENT, " +
+                "title TEXT NOT NULL DEFAULT '', " +
+                "content TEXT NOT NULL DEFAULT '', " +
+                "subject_id INTEGER REFERENCES subjects(id) ON DELETE SET NULL, " +
+                "pinned INTEGER NOT NULL DEFAULT 0, " +
+                "color TEXT NOT NULL DEFAULT '#6366F1', " +
+                "created_at TEXT NOT NULL, updated_at TEXT NOT NULL)",
+            "CREATE INDEX IF NOT EXISTS idx_notes_subject ON notes(subject_id)",
+            "CREATE INDEX IF NOT EXISTS idx_notes_updated ON notes(updated_at)",
+            "CREATE TABLE IF NOT EXISTS habits (" +
+                "id INTEGER PRIMARY KEY AUTOINCREMENT, " +
+                "name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', " +
+                "color TEXT NOT NULL DEFAULT '#10B981', icon TEXT NOT NULL DEFAULT 'check', " +
+                "target_per_week INTEGER NOT NULL DEFAULT 7, archived INTEGER NOT NULL DEFAULT 0, " +
+                "created_at TEXT NOT NULL, updated_at TEXT NOT NULL)",
+            "CREATE TABLE IF NOT EXISTS habit_logs (" +
+                "id INTEGER PRIMARY KEY AUTOINCREMENT, " +
+                "habit_id INTEGER NOT NULL REFERENCES habits(id) ON DELETE CASCADE, " +
+                "log_date TEXT NOT NULL, completed INTEGER NOT NULL DEFAULT 1, " +
+                "note TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, " +
+                "UNIQUE(habit_id, log_date))",
+            "CREATE INDEX IF NOT EXISTS idx_habit_logs_habit_date ON habit_logs(habit_id, log_date)"
+        });
+        migrations.put(15, new String[]{
+            "ALTER TABLE notes ADD COLUMN parent_note_id INTEGER REFERENCES notes(id) ON DELETE CASCADE",
+            "ALTER TABLE notes ADD COLUMN icon TEXT NOT NULL DEFAULT 'file'",
+            "CREATE INDEX IF NOT EXISTS idx_notes_parent ON notes(parent_note_id)",
+            "CREATE TABLE IF NOT EXISTS note_tags (" +
+                "note_id INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE, " +
+                "tag_id INTEGER NOT NULL REFERENCES tags(id) ON DELETE CASCADE, " +
+                "PRIMARY KEY (note_id, tag_id))",
+            "CREATE INDEX IF NOT EXISTS idx_note_tags_tag ON note_tags(tag_id)"
+        });
         return migrations;
     }
 

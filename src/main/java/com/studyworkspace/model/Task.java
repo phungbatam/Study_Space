@@ -9,6 +9,8 @@ public class Task {
     private int id;
     private Integer subjectId;
     private String subjectName = "";
+    private Integer topicId;
+    private String topicName = "";
     private String title = "";
     private String description = "";
     private String notes = "";
@@ -29,6 +31,12 @@ public class Task {
     private LocalDateTime startAt;
     private Integer reminderLeadMinutes;
     private ReminderReference reminderReference = ReminderReference.DEADLINE;
+    private Integer estimatedMinutes;
+    private Integer actualMinutes;
+    private int sortOrder;
+    private Integer parentTaskId;
+    private int childCount;
+    private final List<Integer> dependencyIds = new ArrayList<Integer>();
 
     public int getId() { return id; }
     public void setId(int id) { this.id = id; }
@@ -36,6 +44,11 @@ public class Task {
     public void setSubjectId(Integer subjectId) { this.subjectId = subjectId; }
     public String getSubjectName() { return subjectName; }
     public void setSubjectName(String subjectName) { this.subjectName = subjectName == null ? "" : subjectName; }
+
+    public Integer getTopicId() { return topicId; }
+    public void setTopicId(Integer topicId) { this.topicId = topicId; }
+    public String getTopicName() { return topicName; }
+    public void setTopicName(String topicName) { this.topicName = topicName == null ? "" : topicName; }
     public String getTitle() { return title; }
     public void setTitle(String title) { this.title = title == null ? "" : title.trim(); }
     public String getDescription() { return description; }
@@ -80,6 +93,23 @@ public class Task {
     public void setReminderReference(ReminderReference reminderReference) {
         this.reminderReference = reminderReference == null ? ReminderReference.DEADLINE : reminderReference;
     }
+    public Integer getEstimatedMinutes() { return estimatedMinutes; }
+    public void setEstimatedMinutes(Integer estimatedMinutes) {
+        this.estimatedMinutes = estimatedMinutes == null ? null : Integer.valueOf(Math.max(0, estimatedMinutes.intValue()));
+    }
+    public Integer getActualMinutes() { return actualMinutes; }
+    public void setActualMinutes(Integer actualMinutes) {
+        this.actualMinutes = actualMinutes == null ? null : Integer.valueOf(Math.max(0, actualMinutes.intValue()));
+    }
+    public int getSortOrder() { return sortOrder; }
+    public void setSortOrder(int sortOrder) { this.sortOrder = sortOrder; }
+    public Integer getParentTaskId() { return parentTaskId; }
+    public void setParentTaskId(Integer parentTaskId) { this.parentTaskId = parentTaskId; }
+    public int getChildCount() { return childCount; }
+    public void setChildCount(int childCount) { this.childCount = Math.max(0, childCount); }
+    public List<Integer> getDependencyIds() { return dependencyIds; }
+    public boolean isSubtask() { return parentTaskId != null; }
+    public boolean isOpen() { return getStatus().isOpen(); }
 
     private static String value(String text) { return text == null ? "" : text; }
 }

@@ -63,6 +63,7 @@ public class SubjectsPanel extends JPanel implements Refreshable {
     private final JLabel emptyDescription = Ui.subtitle("Add a subject to start organizing your work.");
     private final JLabel countLabel = Ui.subtitle("");
     private final JButton addButton = Ui.primary("Add subject", Icons.get("plus", 16, Color.WHITE));
+    private final JButton openButton = Ui.ghost("Open", Icons.get("book", 16));
     private final JButton editButton = Ui.ghost("Edit", Icons.get("edit", 16));
     private final JButton mergeButton = Ui.ghost("Merge into…", Icons.get("link", 16));
     private final JButton deleteButton = Ui.ghost("Delete", Icons.get("trash", 16));
@@ -85,10 +86,7 @@ public class SubjectsPanel extends JPanel implements Refreshable {
             @Override
             public void mouseClicked(MouseEvent e) {
                 if (e.getClickCount() == 2 && SwingUtilities.isLeftMouseButton(e)) {
-                    Subject subject = selectedSubject();
-                    if (subject != null) {
-                        actions.editSubject(SubjectsPanel.this, subject);
-                    }
+                    openSelected();
                 }
             }
         });
@@ -99,6 +97,7 @@ public class SubjectsPanel extends JPanel implements Refreshable {
         });
 
         addButton.addActionListener(e -> actions.addSubject(this));
+        openButton.addActionListener(e -> openSelected());
         editButton.addActionListener(e -> {
             Subject subject = selectedSubject();
             if (subject != null) {
@@ -136,7 +135,7 @@ public class SubjectsPanel extends JPanel implements Refreshable {
         RoundPanel tableCard = Ui.card();
         tableCard.setArc(16);
         tableCard.setLayout(new BorderLayout(0, 14));
-        tableCard.add(Ui.toolbar(addButton, editButton, mergeButton, deleteButton, search), BorderLayout.NORTH);
+        tableCard.add(Ui.toolbar(addButton, openButton, editButton, mergeButton, deleteButton, search), BorderLayout.NORTH);
         cards.add(Ui.scroll(table), TABLE_CARD);
         tableCard.add(cards, BorderLayout.CENTER);
 
@@ -174,7 +173,8 @@ public class SubjectsPanel extends JPanel implements Refreshable {
         String query = search.getText().trim().toLowerCase(Locale.ROOT);
         List<Subject> filtered = new ArrayList<Subject>();
         for (Subject subject : subjects) {
-            if (!query.isEmpty() && !matches(subject.getName(), query) && !matches(subject.getDescription(), query)) {
+            if (!query.isEmpty() && !matches(subject.getName(), query) && !matches(subject.getDescription(), query)
+                    && !matches(subject.getTeacher(), query)) {
                 continue;
             }
             filtered.add(subject);
@@ -186,13 +186,15 @@ public class SubjectsPanel extends JPanel implements Refreshable {
             SubjectStats stats = context.getStatisticsService().subjectStats(subject.getId());
             model.addRow(new Object[] {
                     subject.getName(),
+                    subject.getStatus() == null ? "Active" : subject.getStatus().displayName(),
                     subject.getColor(),
-                    subject.getStartDate() == null ? "—" : DateUtils.friendlyDate(subject.getStartDate()),
-                    stats.getTotalTasks(),
-                    stats.getCompletedTasks(),
-                    stats.getTotalSessions(),
+                    subject.getStartDate() == null ? "-" : DateUtils.friendlyDate(subject.getStartDate()),
+                    Integer.valueOf(stats.getTotalTopics()),
+                    Integer.valueOf(stats.getCompletedTopics()),
+                    Integer.valueOf(stats.getTotalTasks()),
+                    Integer.valueOf(stats.getCompletedTasks()),
                     DateUtils.duration(stats.getTotalMinutes()),
-                    stats.getProgress()
+                    Integer.valueOf(stats.getTopicProgress())
             });
         }
 
@@ -224,6 +226,16 @@ public class SubjectsPanel extends JPanel implements Refreshable {
 
     private boolean matches(String value, String query) {
         return value != null && value.toLowerCase(Locale.ROOT).contains(query);
+    }
+
+    private void openSelected() {
+        Subject subject = selectedSubject();
+        if (subject == null) return;
+        java.awt.Container p = getParent();
+        while (p != null && !(p instanceof StudyManagerPanel)) p = p.getParent();
+        if (p instanceof StudyManagerPanel) {
+            ((StudyManagerPanel) p).openSubjectDetail(subject);
+        }
     }
 
     private Subject selectedSubject() {

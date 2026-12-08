@@ -15,11 +15,17 @@ import com.studyworkspace.service.DataEvents;
 import com.studyworkspace.view.MainFrame;
 import com.studyworkspace.view.components.Refreshable;
 import com.studyworkspace.view.components.Ui;
+import com.studyworkspace.model.Subject;
 
 public class StudyManagerPanel extends JPanel implements Refreshable {
     private final JTabbedPane tabs = new JTabbedPane();
+    private final java.awt.CardLayout cardLayout = new java.awt.CardLayout();
+    private final JPanel cards = new JPanel(cardLayout);
+    private final SubjectDetailPanel detailPanel;
+    private final AppContext context;
 
     public StudyManagerPanel(AppContext context, MainFrame frame) {
+        this.context = context;
         setLayout(new BorderLayout(0, 16));
         setBackground(ThemeManager.surface());
         setBorder(new EmptyBorder(24, 28, 28, 28));
@@ -45,8 +51,13 @@ public class StudyManagerPanel extends JPanel implements Refreshable {
         titles.add(Ui.subtitle("Subjects, tasks, goals, tags and your study resources in one place."));
         header.add(titles, BorderLayout.WEST);
 
+        detailPanel = new SubjectDetailPanel(context, frame, () -> cardLayout.show(cards, "list"));
+        cards.setOpaque(false);
+        cards.add(tabs, "list");
+        cards.add(detailPanel, "detail");
+
         add(header, BorderLayout.NORTH);
-        add(tabs, BorderLayout.CENTER);
+        add(cards, BorderLayout.CENTER);
 
         context.getEventBus().subscribe(entity -> {
             if (isRelevant(entity)) {
@@ -71,12 +82,30 @@ public class StudyManagerPanel extends JPanel implements Refreshable {
     }
 
     public void showSubject(String name) {
+        cardLayout.show(cards, "list");
         tabs.setSelectedIndex(0);
         Component selected = tabs.getComponentAt(0);
         if (selected instanceof SubjectsPanel) {
             ((SubjectsPanel) selected).focusSubject(name);
         }
     }
+
+    public void openSubjectDetail(Subject subject) {
+        detailPanel.setSubject(subject);
+        cardLayout.show(cards, "detail");
+    }
+
+    public void openSubjectTopic(int subjectId, Integer topicId) {
+        Subject subject = null;
+        for (Subject s : context.getSubjectService().findAll()) {
+            if (s.getId() == subjectId) { subject = s; break; }
+        }
+        if (subject == null) return;
+        openSubjectDetail(subject);
+        detailPanel.selectTopic(topicId);
+    }
+
+
 
     public void setTagFilter(String tagName) {
         Component selected = tabs.getSelectedComponent();
@@ -92,6 +121,9 @@ public class StudyManagerPanel extends JPanel implements Refreshable {
         Component selected = tabs.getSelectedComponent();
         if (selected instanceof Refreshable) {
             ((Refreshable) selected).refresh();
+        }
+        if (detailPanel.isVisible()) {
+            detailPanel.refresh();
         }
     }
 

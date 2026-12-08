@@ -47,6 +47,19 @@ public class TagRepository extends JdbcRepository {
         }
     }
 
+    public List<Tag> findForNote(int noteId) {
+        return query(connection -> findForNote(connection, noteId));
+    }
+
+    public List<Tag> findForNote(Connection connection, int noteId) throws SQLException {
+        try (PreparedStatement ps = connection.prepareStatement(
+                "SELECT t.id, t.name, t.color FROM tags t " +
+                        "JOIN note_tags link ON link.tag_id = t.id WHERE link.note_id = ? ORDER BY t.name")) {
+            ps.setInt(1, noteId);
+            return collect(ps);
+        }
+    }
+
     public int create(String name, String color) {
         return update(connection -> create(connection, name, color));
     }
@@ -134,13 +147,31 @@ public class TagRepository extends JdbcRepository {
         }
     }
 
+    public void replaceNoteTags(Connection connection, int noteId, List<Integer> tagIds) throws SQLException {
+        try (PreparedStatement ps = connection.prepareStatement("DELETE FROM note_tags WHERE note_id = ?")) {
+            ps.setInt(1, noteId);
+            ps.executeUpdate();
+        }
+        try (PreparedStatement ps = connection.prepareStatement(
+                "INSERT OR IGNORE INTO note_tags(note_id, tag_id) VALUES (?, ?)")) {
+            for (Integer tagId : tagIds) {
+                ps.setInt(1, noteId);
+                ps.setInt(2, tagId);
+                ps.addBatch();
+            }
+            ps.executeBatch();
+        }
+    }
+
     public int itemCount(int tagId) {
         return query(connection -> {
             try (PreparedStatement ps = connection.prepareStatement(
                     "SELECT (SELECT COUNT(*) FROM task_tags WHERE tag_id = ?) + " +
-                            "(SELECT COUNT(*) FROM document_tags WHERE tag_id = ?)")) {
+                            "(SELECT COUNT(*) FROM document_tags WHERE tag_id = ?) + " +
+                            "(SELECT COUNT(*) FROM note_tags WHERE tag_id = ?)")) {
                 ps.setInt(1, tagId);
                 ps.setInt(2, tagId);
+                ps.setInt(3, tagId);
                 try (ResultSet rs = ps.executeQuery()) {
                     return rs.next() ? rs.getInt(1) : 0;
                 }

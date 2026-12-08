@@ -17,6 +17,9 @@ public final class AppConfig {
     public static final String PAGE_FOCUS = "focus";
     public static final String PAGE_INSIGHTS = "insights";
     public static final String PAGE_MUSIC = "music";
+    public static final String PAGE_SESSIONS = "sessions";
+    public static final String PAGE_NOTES = "notes";
+    public static final String PAGE_HABITS = "habits";
     public static final String PAGE_SETTINGS = "settings";
 
     private static final String CONFIG_FILE = "app.properties";

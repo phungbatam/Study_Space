@@ -15,8 +15,9 @@ import com.studyworkspace.utils.DateUtils;
 
 public class PomodoroSessionRepository extends JdbcRepository {
     private static final String SELECT = "SELECT ps.*, COALESCE(sub.name, '') AS subject_name, " +
-            "COALESCE(t.title, '') AS task_title FROM pomodoro_sessions ps " +
+            "COALESCE(top.name, '') AS topic_name, COALESCE(t.title, '') AS task_title FROM pomodoro_sessions ps " +
             "LEFT JOIN subjects sub ON sub.id = ps.subject_id " +
+            "LEFT JOIN subject_topics top ON top.id = ps.topic_id " +
             "LEFT JOIN tasks t ON t.id = ps.task_id";
 
     public int insert(PomodoroSession session) {
@@ -25,26 +26,31 @@ public class PomodoroSessionRepository extends JdbcRepository {
 
     public int insert(Connection connection, PomodoroSession session) throws SQLException {
         try (PreparedStatement ps = connection.prepareStatement(
-                "INSERT INTO pomodoro_sessions(subject_id, task_id, mode, start_ts, end_ts, duration_minutes, " +
-                        "completed, notes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO pomodoro_sessions(subject_id, topic_id, task_id, mode, start_ts, end_ts, duration_minutes, " +
+                        "completed, notes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 Statement.RETURN_GENERATED_KEYS)) {
             if (session.getSubjectId() == null) {
                 ps.setNull(1, java.sql.Types.INTEGER);
             } else {
                 ps.setInt(1, session.getSubjectId());
             }
-            if (session.getTaskId() == null) {
+            if (session.getTopicId() == null) {
                 ps.setNull(2, java.sql.Types.INTEGER);
             } else {
-                ps.setInt(2, session.getTaskId());
+                ps.setInt(2, session.getTopicId());
             }
-            ps.setString(3, session.getMode().name());
-            ps.setString(4, DateUtils.toStorage(session.getStart()));
-            ps.setString(5, DateUtils.toStorage(session.getEnd()));
-            ps.setInt(6, session.getDurationMinutes());
-            ps.setInt(7, session.isCompleted() ? 1 : 0);
-            ps.setString(8, session.getNotes());
-            ps.setString(9, LocalDateTime.now().toString());
+            if (session.getTaskId() == null) {
+                ps.setNull(3, java.sql.Types.INTEGER);
+            } else {
+                ps.setInt(3, session.getTaskId());
+            }
+            ps.setString(4, session.getMode().name());
+            ps.setString(5, DateUtils.toStorage(session.getStart()));
+            ps.setString(6, DateUtils.toStorage(session.getEnd()));
+            ps.setInt(7, session.getDurationMinutes());
+            ps.setInt(8, session.isCompleted() ? 1 : 0);
+            ps.setString(9, session.getNotes());
+            ps.setString(10, LocalDateTime.now().toString());
             ps.executeUpdate();
             try (ResultSet keys = ps.getGeneratedKeys()) {
                 return keys.next() ? keys.getInt(1) : 0;
@@ -106,7 +112,10 @@ public class PomodoroSessionRepository extends JdbcRepository {
                 session.setSubjectId(rs.wasNull() ? null : subjectId);
                 int taskId = rs.getInt("task_id");
                 session.setTaskId(rs.wasNull() ? null : taskId);
+                int topicId = rs.getInt("topic_id");
+                session.setTopicId(rs.wasNull() ? null : topicId);
                 session.setSubjectName(nullableString(rs, "subject_name"));
+                session.setTopicName(nullableString(rs, "topic_name"));
                 session.setTaskTitle(nullableString(rs, "task_title"));
                 try {
                     session.setMode(PomodoroMode.valueOf(nullableString(rs, "mode")));

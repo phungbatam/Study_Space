@@ -85,6 +85,10 @@ public class TagService {
         return repository.findForDocument(documentId);
     }
 
+    public List<Tag> tagsForNote(int noteId) {
+        return repository.findForNote(noteId);
+    }
+
     public void setTaskTags(int taskId, List<Integer> tagIds) {
         DatabaseManager.get().inTransaction((DbWork<Void>) connection -> {
             repository.replaceTaskTags(connection, taskId, tagIds == null ? new ArrayList<Integer>() : tagIds);
@@ -105,6 +109,16 @@ public class TagService {
         eventBus.publish(DataEvents.DOCUMENTS);
     }
 
+    public void setNoteTags(int noteId, List<Integer> tagIds) {
+        DatabaseManager.get().inTransaction((DbWork<Void>) connection -> {
+            repository.replaceNoteTags(connection, noteId, tagIds == null ? new ArrayList<Integer>() : tagIds);
+            return null;
+        });
+        activityRepository.log("note", noteId, "tagged", "Updated note tags");
+        eventBus.publish(DataEvents.TAGS);
+        eventBus.publish(DataEvents.NOTES);
+    }
+
     public void hydrateTasks(List<Task> tasks) {
         for (Task task : tasks) {
             task.getTags().clear();
@@ -116,6 +130,13 @@ public class TagService {
         for (Document document : documents) {
             document.getTags().clear();
             document.getTags().addAll(tagsForDocument(document.getId()));
+        }
+    }
+
+    public void hydrateNotes(List<com.studyworkspace.model.Note> notes) {
+        for (com.studyworkspace.model.Note note : notes) {
+            note.getTags().clear();
+            note.getTags().addAll(tagsForNote(note.getId()));
         }
     }
 }

@@ -19,10 +19,12 @@ import com.studyworkspace.model.Priority;
 import com.studyworkspace.model.RecurrenceType;
 import com.studyworkspace.model.ReminderReference;
 import com.studyworkspace.model.Subject;
+import com.studyworkspace.model.SubjectTopic;
 import com.studyworkspace.model.Tag;
 import com.studyworkspace.model.Task;
 import com.studyworkspace.model.TaskStatus;
 import com.studyworkspace.repository.SubjectRepository;
+import com.studyworkspace.repository.SubjectTopicRepository;
 import com.studyworkspace.service.ReminderService;
 import com.studyworkspace.service.TagService;
 import com.studyworkspace.view.components.TagPicker;
@@ -37,15 +39,48 @@ public final class TaskDialog {
     }
 
     public static Task open(Component parent, Task source, TagService tags, ReminderService reminders) {
+        return open(parent, source, tags, reminders, java.util.Collections.<Task>emptyList());
+    }
+
+    public static Task openSubtask(Component parent, Task parentTask, TagService tags, ReminderService reminders, java.util.List<Task> allTasks) {
+        Task template = new Task();
+        template.setParentTaskId(parentTask.getId());
+        template.setSubjectId(parentTask.getSubjectId());
+        template.setTopicId(parentTask.getTopicId());
+        template.setPriority(parentTask.getPriority());
+        TaskForm form = new TaskForm(parent, null, tags, reminders);
+        form.initialize();
         java.util.List<Subject> subjects;
+        java.util.List<SubjectTopic> topics;
         try {
             subjects = new SubjectRepository().findAll();
+            topics = new java.util.ArrayList<SubjectTopic>();
+            SubjectTopicRepository tr = new SubjectTopicRepository();
+            for (Subject s : subjects) topics.addAll(tr.findBySubject(s.getId()));
         } catch (RuntimeException e) {
             subjects = java.util.Collections.emptyList();
+            topics = java.util.Collections.emptyList();
+        }
+        form.populate(subjects, topics, allTasks);
+        form.presetParent(template);
+        return form.showDialog() ? form.result : null;
+    }
+
+    public static Task open(Component parent, Task source, TagService tags, ReminderService reminders, java.util.List<Task> allTasks) {
+        java.util.List<Subject> subjects;
+        java.util.List<SubjectTopic> topics;
+        try {
+            subjects = new SubjectRepository().findAll();
+            topics = new java.util.ArrayList<SubjectTopic>();
+            SubjectTopicRepository tr = new SubjectTopicRepository();
+            for (Subject s : subjects) topics.addAll(tr.findBySubject(s.getId()));
+        } catch (RuntimeException e) {
+            subjects = java.util.Collections.emptyList();
+            topics = java.util.Collections.emptyList();
         }
         TaskForm form = new TaskForm(parent, source, tags, reminders);
         form.initialize();
-        form.populate(subjects);
+        form.populate(subjects, topics, allTasks);
         return form.showDialog() ? form.result : null;
     }
 
@@ -55,6 +90,8 @@ public final class TaskDialog {
         private Task result;
         private JTextField title;
         private JComboBox<DialogControls.Item> subject;
+        private JComboBox<DialogControls.Item> topic;
+        private List<SubjectTopic> allTopics = new java.util.ArrayList<SubjectTopic>();
         private JTextArea description;
         private JTextArea notes;
         private JCheckBox hasPlan;
@@ -68,12 +105,20 @@ public final class TaskDialog {
         private JSpinner reminderLead;
         private JComboBox<Priority> priority;
         private JComboBox<TaskStatus> status;
+        private JCheckBox hasEstimate;
+        private JSpinner estimateMinutes;
+        private JCheckBox hasActual;
+        private JSpinner actualMinutes;
         private JComboBox<RecurrenceType> recurrence;
         private JSpinner interval;
         private JCheckBox[] weekdays;
         private JCheckBox hasRecurrenceEnd;
         private JSpinner recurrenceEnd;
         private TagPicker tagPicker;
+        private JComboBox<DialogControls.Item> parentTask;
+        private JPanel depsPanel;
+        private final java.util.List<JCheckBox> depChecks = new java.util.ArrayList<JCheckBox>();
+        private List<Task> allTasks = new java.util.ArrayList<Task>();
 
         private TaskForm(Component parent, Task source, TagService tags, ReminderService reminders) {
             super(parent, source == null ? "New task" : "Edit task", 580, 880);
@@ -90,6 +135,11 @@ public final class TaskDialog {
             subject = new JComboBox<DialogControls.Item>();
             subject.addItem(new DialogControls.Item(null, "None"));
             form.addField("Subject", subject);
+
+            topic = new JComboBox<DialogControls.Item>();
+            topic.addItem(new DialogControls.Item(null, "None"));
+            form.addField("Topic", topic);
+            subject.addActionListener(e -> reloadTopics(null));
 
             description = DialogControls.area("", 3);
             form.addField("Description", Ui.scroll(description));
@@ -116,6 +166,15 @@ public final class TaskDialog {
             form.addField("Priority", priority);
             form.addField("Status", status);
 
+            hasEstimate = new JCheckBox("Estimate");
+            estimateMinutes = new JSpinner(new SpinnerNumberModel(30, 5, 10080, 5));
+            hasEstimate.addActionListener(e -> estimateMinutes.setEnabled(hasEstimate.isSelected()));
+            form.addField("Time estimate", DialogControls.row(hasEstimate, estimateMinutes));
+            hasActual = new JCheckBox("Log time");
+            actualMinutes = new JSpinner(new SpinnerNumberModel(0, 0, 10080, 5));
+            hasActual.addActionListener(e -> actualMinutes.setEnabled(hasActual.isSelected()));
+            form.addField("Time spent", DialogControls.row(hasActual, actualMinutes));
+
             recurrence = DialogControls.enumCombo(RecurrenceType.class, RecurrenceType.NONE);
             form.addField("Repeat", recurrence);
             interval = new JSpinner(new SpinnerNumberModel(1, 1, 365, 1));
@@ -140,6 +199,17 @@ public final class TaskDialog {
             hasRecurrenceEnd = new JCheckBox("Ends on");
             recurrenceEnd = DialogControls.dateSpinner(LocalDate.now().plusMonths(1));
             form.addField("Recurrence end", DialogControls.row(hasRecurrenceEnd, recurrenceEnd));
+
+            parentTask = new JComboBox<DialogControls.Item>();
+            parentTask.addItem(new DialogControls.Item(null, "None (top-level task)"));
+            form.addField("Parent task", parentTask);
+
+            depsPanel = new JPanel();
+            depsPanel.setOpaque(false);
+            depsPanel.setLayout(new javax.swing.BoxLayout(depsPanel, javax.swing.BoxLayout.Y_AXIS));
+            javax.swing.JScrollPane depsScroll = Ui.scroll(depsPanel);
+            depsScroll.setPreferredSize(new java.awt.Dimension(320, 90));
+            form.addField("Depends on", depsScroll);
 
             form.addField("Tags", tagPicker);
 
@@ -169,7 +239,9 @@ public final class TaskDialog {
             return Ui.scroll(form);
         }
 
-        private void populate(List<Subject> subjects) {
+        private void populate(List<Subject> subjects, List<SubjectTopic> topics, List<Task> allTasks) {
+            this.allTopics = topics == null ? new java.util.ArrayList<SubjectTopic>() : topics;
+            this.allTasks = allTasks == null ? new java.util.ArrayList<Task>() : allTasks;
             subject.removeAllItems();
             subject.addItem(new DialogControls.Item(null, "None"));
             if (subjects != null) {
@@ -186,6 +258,12 @@ public final class TaskDialog {
             reminderMode.setSelectedItem(REMINDER_NONE);
             reminderLead.setValue(Integer.valueOf(defaultLead()));
             reminderLead.setEnabled(false);
+            hasEstimate.setSelected(false);
+            estimateMinutes.setValue(Integer.valueOf(30));
+            estimateMinutes.setEnabled(false);
+            hasActual.setSelected(false);
+            actualMinutes.setValue(Integer.valueOf(0));
+            actualMinutes.setEnabled(false);
             recurrence.setSelectedItem(RecurrenceType.NONE);
             interval.setValue(Integer.valueOf(1));
             hasRecurrenceEnd.setSelected(false);
@@ -193,11 +271,14 @@ public final class TaskDialog {
                 day.setSelected(false);
                 day.setEnabled(false);
             }
+            reloadTopics(source == null ? null : source.getTopicId());
+            populateParentAndDeps(source);
             if (source == null) {
                 return;
             }
             title.setText(source.getTitle());
             DialogControls.selectId(subject, source.getSubjectId());
+            reloadTopics(source.getTopicId());
             description.setText(source.getDescription());
             notes.setText(source.getNotes());
             hasPlan.setSelected(source.getPlanDate() != null);
@@ -215,6 +296,16 @@ public final class TaskDialog {
             populateReminder(source);
             priority.setSelectedItem(source.getPriority());
             status.setSelectedItem(source.getStatus());
+            hasEstimate.setSelected(source.getEstimatedMinutes() != null);
+            if (source.getEstimatedMinutes() != null) {
+                estimateMinutes.setValue(source.getEstimatedMinutes());
+            }
+            estimateMinutes.setEnabled(hasEstimate.isSelected());
+            hasActual.setSelected(source.getActualMinutes() != null);
+            if (source.getActualMinutes() != null) {
+                actualMinutes.setValue(source.getActualMinutes());
+            }
+            actualMinutes.setEnabled(hasActual.isSelected());
             recurrence.setSelectedItem(source.getRecurrence());
             interval.setValue(Integer.valueOf(source.getInterval()));
             String[] parts = source.getCustomDays().split(",");
@@ -238,6 +329,54 @@ public final class TaskDialog {
             tagPicker.setSelected(source.getTags());
         }
 
+        private void reloadTopics(Integer selectedTopicId) {
+            Integer subjectId = DialogControls.selectedId(subject);
+            Object keep = selectedTopicId;
+            topic.removeAllItems();
+            topic.addItem(new DialogControls.Item(null, "None"));
+            for (SubjectTopic t : allTopics) {
+                if (subjectId == null || t.getSubjectId() == subjectId.intValue()) {
+                    String prefix = t.getKind() == null ? "" : (t.getKind().displayName() + ": ");
+                    topic.addItem(new DialogControls.Item(Integer.valueOf(t.getId()), prefix + t.getName()));
+                }
+            }
+            DialogControls.selectId(topic, keep == null ? null : (Integer) keep);
+        }
+
+        private void presetParent(Task template) {
+            if (template == null) return;
+            DialogControls.selectId(subject, template.getSubjectId());
+            reloadTopics(template.getTopicId());
+            DialogControls.selectId(parentTask, template.getParentTaskId());
+            if (template.getPriority() != null) priority.setSelectedItem(template.getPriority());
+        }
+
+        private void populateParentAndDeps(Task source) {
+            parentTask.removeAllItems();
+            parentTask.addItem(new DialogControls.Item(null, "None (top-level task)"));
+            depsPanel.removeAll();
+            depChecks.clear();
+            int selfId = source == null ? 0 : source.getId();
+            java.util.Set<Integer> depIds = new java.util.HashSet<Integer>();
+            if (source != null) depIds.addAll(source.getDependencyIds());
+            for (Task t : allTasks) {
+                if (selfId != 0 && t.getId() == selfId) continue;
+                String label = t.getTitle();
+                if (t.getSubjectName() != null && !t.getSubjectName().isEmpty()) label = t.getSubjectName() + " / " + label;
+                if (t.getParentTaskId() == null) {
+                    parentTask.addItem(new DialogControls.Item(Integer.valueOf(t.getId()), label));
+                }
+                JCheckBox cb = new JCheckBox(label);
+                cb.setOpaque(false);
+                cb.putClientProperty("taskId", Integer.valueOf(t.getId()));
+                cb.setSelected(depIds.contains(Integer.valueOf(t.getId())));
+                depChecks.add(cb);
+                depsPanel.add(cb);
+            }
+            if (source != null) DialogControls.selectId(parentTask, source.getParentTaskId());
+            depsPanel.revalidate();
+            depsPanel.repaint();
+        }
         private void populateReminder(Task task) {
             Integer lead = task.getReminderLeadMinutes();
             ReminderReference reference = task.getReminderReference();
@@ -321,9 +460,13 @@ public final class TaskDialog {
                 task.setCompletedAt(source.getCompletedAt());
                 task.setUpdatedAt(source.getUpdatedAt());
                 task.setSubjectName(source.getSubjectName());
+                task.setSortOrder(source.getSortOrder());
+                task.setParentTaskId(source.getParentTaskId());
+                task.getDependencyIds().addAll(source.getDependencyIds());
             }
             task.setTitle(value);
             task.setSubjectId(DialogControls.selectedId(subject));
+            task.setTopicId(DialogControls.selectedId(topic));
             task.setDescription(description.getText());
             task.setNotes(notes.getText());
             task.setPlanDate(plan);
@@ -348,7 +491,17 @@ public final class TaskDialog {
             }
             task.setCustomDays(days.toString());
             task.setRecurrenceEnd(recurrenceEndValue);
+            task.setEstimatedMinutes(hasEstimate.isSelected() ? (Integer) estimateMinutes.getValue() : null);
+            task.setActualMinutes(hasActual.isSelected() ? (Integer) actualMinutes.getValue() : null);
             task.getTagIds().addAll(tagPicker.selectedIds());
+            task.setParentTaskId(DialogControls.selectedId(parentTask));
+            task.getDependencyIds().clear();
+            for (JCheckBox cb : depChecks) {
+                if (cb.isSelected()) {
+                    Object v = cb.getClientProperty("taskId");
+                    if (v instanceof Integer) task.getDependencyIds().add((Integer) v);
+                }
+            }
             result = task;
             return true;
         }

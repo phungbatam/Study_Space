@@ -24,8 +24,10 @@ import javax.swing.event.ChangeEvent;
 import com.studyworkspace.model.Goal;
 import com.studyworkspace.model.GoalStatus;
 import com.studyworkspace.model.Subject;
+import com.studyworkspace.model.SubjectTopic;
 import com.studyworkspace.model.Task;
 import com.studyworkspace.repository.SubjectRepository;
+import com.studyworkspace.repository.SubjectTopicRepository;
 import com.studyworkspace.utils.DateUtils;
 import com.studyworkspace.utils.FormatUtils;
 import com.studyworkspace.view.components.Ui;
@@ -36,14 +38,19 @@ public final class GoalDialog {
 
     public static Goal open(Component parent, Goal source, List<Task> allTasks) {
         List<Subject> subjects;
+        List<SubjectTopic> topics;
         try {
             subjects = new SubjectRepository().findAll();
+            topics = new java.util.ArrayList<SubjectTopic>();
+            SubjectTopicRepository tr = new SubjectTopicRepository();
+            for (Subject s : subjects) topics.addAll(tr.findBySubject(s.getId()));
         } catch (RuntimeException e) {
             subjects = Collections.emptyList();
+            topics = Collections.emptyList();
         }
         GoalForm form = new GoalForm(parent, source);
         form.initialize();
-        form.populate(subjects, allTasks);
+        form.populate(subjects, topics, allTasks);
         return form.showDialog() ? form.result : null;
     }
 
@@ -52,6 +59,8 @@ public final class GoalDialog {
         private Goal result;
         private JTextField name;
         private JComboBox<DialogControls.Item> subject;
+        private JComboBox<DialogControls.Item> topic;
+        private List<SubjectTopic> allTopics = new java.util.ArrayList<SubjectTopic>();
         private JTextArea description;
         private JSpinner startDate;
         private JCheckBox hasDue;
@@ -76,6 +85,11 @@ public final class GoalDialog {
             subject = new JComboBox<DialogControls.Item>();
             subject.addItem(new DialogControls.Item(null, "None"));
             form.addField("Subject", subject);
+
+            topic = new JComboBox<DialogControls.Item>();
+            topic.addItem(new DialogControls.Item(null, "None"));
+            form.addField("Topic", topic);
+            subject.addActionListener(e -> reloadTopics(null));
 
             description = DialogControls.area("", 3);
             form.addField("Description", Ui.scroll(description));
@@ -113,7 +127,8 @@ public final class GoalDialog {
             return Ui.scroll(form);
         }
 
-        private void populate(List<Subject> subjects, List<Task> tasks) {
+        private void populate(List<Subject> subjects, List<SubjectTopic> topics, List<Task> tasks) {
+            this.allTopics = topics == null ? new java.util.ArrayList<SubjectTopic>() : topics;
             subject.removeAllItems();
             subject.addItem(new DialogControls.Item(null, "None"));
             if (subjects != null) {
@@ -135,11 +150,13 @@ public final class GoalDialog {
                 }
             }
             taskPanel.revalidate();
+            reloadTopics(source == null ? null : source.getTopicId());
             if (source == null) {
                 return;
             }
             name.setText(source.getName());
             DialogControls.selectId(subject, source.getSubjectId());
+            reloadTopics(source.getTopicId());
             description.setText(source.getDescription());
             DialogControls.setDate(startDate, source.getStartDate());
             hasDue.setSelected(source.getDueDate() != null);
@@ -158,6 +175,19 @@ public final class GoalDialog {
             }
         }
 
+        private void reloadTopics(Integer selectedTopicId) {
+            Integer subjectId = DialogControls.selectedId(subject);
+            topic.removeAllItems();
+            topic.addItem(new DialogControls.Item(null, "None"));
+            for (SubjectTopic t : allTopics) {
+                if (subjectId == null || t.getSubjectId() == subjectId.intValue()) {
+                    String prefix = t.getKind() == null ? "" : (t.getKind().displayName() + ": ");
+                    topic.addItem(new DialogControls.Item(Integer.valueOf(t.getId()), prefix + t.getName()));
+                }
+            }
+            DialogControls.selectId(topic, selectedTopicId);
+        }
+
         @Override protected boolean save() {
             String value = name.getText().trim();
             if (value.isEmpty()) {
@@ -173,6 +203,7 @@ public final class GoalDialog {
             }
             goal.setName(value);
             goal.setSubjectId(DialogControls.selectedId(subject));
+            goal.setTopicId(DialogControls.selectedId(topic));
             goal.setDescription(description.getText());
             goal.setStartDate(DialogControls.dateValue(startDate));
             goal.setDueDate(hasDue.isSelected() ? DialogControls.dateValue(dueDate) : null);

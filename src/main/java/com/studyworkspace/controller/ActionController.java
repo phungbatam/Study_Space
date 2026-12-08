@@ -215,7 +215,7 @@ public class ActionController {
     }
 
     public void addTask(Component parent) {
-        Task task = TaskDialog.open(parent, null, context.getTagService(), context.getReminderService());
+        Task task = TaskDialog.open(parent, null, context.getTagService(), context.getReminderService(), context.getTaskService().findAll());
         if (task != null) {
             context.getTaskService().save(task);
             context.getTagService().setTaskTags(task.getId(), task.getTagIds());
@@ -234,11 +234,21 @@ public class ActionController {
         return saved;
     }
 
+    public void addSubtask(Component parent, Task parentTask) {
+        Task task = TaskDialog.openSubtask(parent, parentTask, context.getTagService(), context.getReminderService(), context.getTaskService().findAll());
+        if (task != null) {
+            context.getTaskService().save(task);
+            context.getTagService().setTaskTags(task.getId(), task.getTagIds());
+            context.getReminderService().setForTask(task.getId(), task.getDueAt(), task.getRemindBeforeMinutes());
+            notify("Subtask added");
+        }
+    }
+
     public void editTask(Component parent, Task task) {
         if (task.getDueAt() != null) {
             task.setRemindBeforeMinutes(context.getReminderService().leadForTask(task.getId()));
         }
-        Task edited = TaskDialog.open(parent, task, context.getTagService(), context.getReminderService());
+        Task edited = TaskDialog.open(parent, task, context.getTagService(), context.getReminderService(), context.getTaskService().findAll());
         if (edited != null) {
             context.getTaskService().save(edited);
             context.getTagService().setTaskTags(edited.getId(), edited.getTagIds());
@@ -255,6 +265,9 @@ public class ActionController {
         switch (action) {
             case EDIT:
                 editTask(parent, task);
+                break;
+            case ADD_SUBTASK:
+                addSubtask(parent, task);
                 break;
             case DELETE:
                 if (Dialogs.confirm(parent, "Delete task", "Delete task '" + task.getTitle() + "'?")) {

@@ -16,6 +16,7 @@ import java.sql.ResultSet;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -35,7 +36,9 @@ import com.studyworkspace.i18n.Messages;
 import com.studyworkspace.repository.NotificationJobRepository;
 import com.studyworkspace.model.ActivityLog;
 import com.studyworkspace.model.AdvancedStats;
+import com.studyworkspace.model.DashboardLayout;
 import com.studyworkspace.model.DashboardStats;
+import com.studyworkspace.model.DashboardWidget;
 import com.studyworkspace.model.Document;
 import com.studyworkspace.model.Folder;
 import com.studyworkspace.model.DailyPlan;
@@ -59,12 +62,14 @@ import com.studyworkspace.model.ScheduleStatus;
 import com.studyworkspace.model.SeriesEditMode;
 import com.studyworkspace.model.StorageMode;
 import com.studyworkspace.model.Subject;
+import com.studyworkspace.model.SubjectTopic;
 import com.studyworkspace.model.Task;
 import com.studyworkspace.model.TaskStatus;
 import com.studyworkspace.model.Tag;
 import com.studyworkspace.model.TagStat;
 import com.studyworkspace.model.Timetable;
 import com.studyworkspace.model.TimetablePeriod;
+import com.studyworkspace.service.DashboardLayoutService;
 import com.studyworkspace.service.MusicService;
 import com.studyworkspace.service.SecurityService;
 import com.studyworkspace.service.ValidationException;
@@ -735,7 +740,13 @@ class ApplicationIntegrationTest {
         LocalDateTime start = LocalDateTime.now().minusDays(1).withSecond(0).withNano(0);
         context.getPomodoroService().complete(start, start.plusMinutes(45), null, null,
                 PomodoroMode.FOCUS, "Weekly goal test");
-        assertTrue(context.getStatisticsService().dashboard().getStudyMinutesWeek() >= 45);
+        DashboardStats stats = context.getStatisticsService().dashboard();
+        assertTrue(stats.getStudyMinutesWeek() >= 45);
+        assertTrue(stats.getStudyMinutesMonth() >= 45);
+        assertEquals(7, stats.getWeeklyStudy().size());
+        assertTrue(stats.getConsistencyPercent() >= 0 && stats.getConsistencyPercent() <= 100);
+        assertTrue(stats.getProductivityScore() >= 0 && stats.getProductivityScore() <= 100);
+        assertEquals(context.getGoalService().findAll().size(), stats.getGoals().size());
     }
 
     @Test
@@ -1341,6 +1352,134 @@ class ApplicationIntegrationTest {
             }
         }
         assertTrue(foundSplit);
+    }
+
+    @Test
+    void organizesSubtasksDependenciesAndBlocksCompletion() {
+        Task parent = new Task();
+        parent.setTitle("Parent " + System.nanoTime());
+        parent.setEstimatedMinutes(120);
+        parent.setSortOrder(4);
+        context.getTaskService().save(parent);
+
+        Task child = new Task();
+        child.setTitle("Child " + System.nanoTime());
+        child.setParentTaskId(parent.getId());
+        child.setEstimatedMinutes(30);
+        child.setActualMinutes(15);
+        context.getTaskService().save(child);
+
+        Task prerequisite = new Task();
+        prerequisite.setTitle("Prerequisite " + System.nanoTime());
+        context.getTaskService().save(prerequisite);
+        context.getTaskService().setDependencies(child.getId(), Arrays.asList(prerequisite.getId()));
+
+        Task storedParent = context.getTaskService().findById(parent.getId());
+        assertEquals(Integer.valueOf(120), storedParent.getEstimatedMinutes());
+        assertEquals(4, storedParent.getSortOrder());
+        assertEquals(1, storedParent.getChildCount());
+
+        Task storedChild = context.getTaskService().findById(child.getId());
+        assertTrue(storedChild.isSubtask());
+        assertEquals(Integer.valueOf(parent.getId()), storedChild.getParentTaskId());
+        assertEquals(Integer.valueOf(15), storedChild.getActualMinutes());
+        assertEquals(Arrays.asList(prerequisite.getId()), storedChild.getDependencyIds());
+
+        assertThrows(ValidationException.class,
+                () -> context.getTaskService().setStatus(child.getId(), TaskStatus.COMPLETED));
+        context.getTaskService().setStatus(prerequisite.getId(), TaskStatus.COMPLETED);
+        context.getTaskService().setStatus(child.getId(), TaskStatus.COMPLETED);
+        assertEquals(TaskStatus.COMPLETED, context.getTaskService().findById(child.getId()).getStatus());
+
+        assertTrue(context.getTaskService().findSubtasks(parent.getId()).stream()
+                .anyMatch(task -> task.getId() == child.getId()));
+        assertTrue(context.getTaskService().findTopLevel().stream()
+                .anyMatch(task -> task.getId() == parent.getId()));
+    }
+
+    @Test
+    void managesSubjectTopicsMetadataAndOrdering() {
+        String suffix = String.valueOf(System.nanoTime());
+        Subject subject = new Subject();
+        subject.setName("Physics " + suffix);
+        subject.setTeacher("Dr. Curie");
+        subject.setIcon("atom");
+        subject.setObjectives("Understand motion");
+        context.getSubjectService().save(subject);
+
+        Subject stored = context.getSubjectService().findAll().stream()
+                .filter(item -> item.getId() == subject.getId()).findFirst().get();
+        assertEquals("Dr. Curie", stored.getTeacher());
+        assertEquals("atom", stored.getIcon());
+        assertEquals("Understand motion", stored.getObjectives());
+
+        SubjectTopic mechanics = new SubjectTopic();
+        mechanics.setSubjectId(subject.getId());
+        mechanics.setName("Mechanics");
+        context.getSubjectService().saveTopic(mechanics);
+        SubjectTopic child = new SubjectTopic();
+        child.setSubjectId(subject.getId());
+        child.setParentId(mechanics.getId());
+        child.setName("Newton's laws");
+        context.getSubjectService().saveTopic(child);
+        SubjectTopic optics = new SubjectTopic();
+        optics.setSubjectId(subject.getId());
+        optics.setName("Optics");
+        context.getSubjectService().saveTopic(optics);
+
+        assertEquals(0, mechanics.getPosition());
+        assertNotNull(child.getPosition());
+
+        context.getSubjectService().reorderTopics(Arrays.asList(optics.getId(), mechanics.getId()));
+        List<SubjectTopic> topics = context.getSubjectService().topics(subject.getId());
+        SubjectTopic reloadedOptics = findTopic(topics, optics.getId());
+        SubjectTopic reloadedMechanics = findTopic(topics, mechanics.getId());
+        assertNotNull(reloadedOptics);
+        assertNotNull(reloadedMechanics);
+        assertEquals(0, reloadedOptics.getPosition());
+        assertEquals(1, reloadedMechanics.getPosition());
+
+        context.getSubjectService().deleteTopic(optics.getId());
+        assertFalse(context.getSubjectService().topics(subject.getId()).stream()
+                .anyMatch(topic -> topic.getId() == optics.getId()));
+    }
+
+    @Test
+    void persistsAndResetsDashboardLayoutOrderAndVisibility() {
+        DashboardLayoutService layouts = context.getDashboardLayoutService();
+        DashboardLayout layout = layouts.layout();
+        DashboardWidget tasks = layout.find(DashboardLayoutService.TASKS);
+        assertNotNull(tasks);
+        tasks.setVisible(false);
+        layout.getWidgets().remove(tasks);
+        layout.getWidgets().add(0, tasks);
+        layouts.save(layout);
+
+        DashboardLayout reloaded = layouts.layout();
+        assertFalse(reloaded.find(DashboardLayoutService.TASKS).isVisible());
+        assertEquals(DashboardLayoutService.TASKS, reloaded.getWidgets().get(0).getId());
+
+        DashboardLayout focused = layouts.visibleLayout(true);
+        assertEquals(3, focused.getWidgets().size());
+        assertTrue(focused.find(DashboardLayoutService.TASKS).isVisible());
+
+        layouts.reset();
+        DashboardLayout reset = layouts.layout();
+        List<String> ids = new ArrayList<String>();
+        for (DashboardWidget widget : reset.getWidgets()) {
+            ids.add(widget.getId());
+            assertTrue(widget.isVisible());
+        }
+        assertEquals(DashboardLayoutService.defaultOrder(), ids);
+    }
+
+    private static SubjectTopic findTopic(List<SubjectTopic> topics, int id) {
+        for (SubjectTopic topic : topics) {
+            if (topic.getId() == id) {
+                return topic;
+            }
+        }
+        return null;
     }
 
     private static void insertRow(Connection connection, String sql, Object... values) throws Exception {

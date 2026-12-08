@@ -15,8 +15,10 @@ import com.studyworkspace.model.GoalStatus;
 import com.studyworkspace.utils.DateUtils;
 
 public class GoalRepository extends JdbcRepository {
-    private static final String SELECT = "SELECT g.*, COALESCE(sub.name, '') AS subject_name FROM goals g " +
-            "LEFT JOIN subjects sub ON sub.id = g.subject_id";
+    private static final String SELECT = "SELECT g.*, COALESCE(sub.name, '') AS subject_name, " +
+            "COALESCE(top.name, '') AS topic_name FROM goals g " +
+            "LEFT JOIN subjects sub ON sub.id = g.subject_id " +
+            "LEFT JOIN subject_topics top ON top.id = g.topic_id";
 
     public List<Goal> findAll() {
         return query(this::findAll);
@@ -61,11 +63,11 @@ public class GoalRepository extends JdbcRepository {
     public int insert(Connection connection, Goal goal) throws SQLException {
         String now = LocalDateTime.now().toString();
         try (PreparedStatement ps = connection.prepareStatement(
-                "INSERT INTO goals(subject_id, name, description, start_date, due_date, progress, status, notes, created_at, updated_at) " +
-                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", Statement.RETURN_GENERATED_KEYS)) {
+                "INSERT INTO goals(subject_id, topic_id, name, description, start_date, due_date, progress, status, notes, created_at, updated_at) " +
+                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", Statement.RETURN_GENERATED_KEYS)) {
             writeGoal(ps, goal);
-            ps.setString(9, now);
             ps.setString(10, now);
+            ps.setString(11, now);
             ps.executeUpdate();
             int id;
             try (ResultSet keys = ps.getGeneratedKeys()) {
@@ -82,11 +84,11 @@ public class GoalRepository extends JdbcRepository {
 
     public void update(Connection connection, Goal goal) throws SQLException {
         try (PreparedStatement ps = connection.prepareStatement(
-                "UPDATE goals SET subject_id = ?, name = ?, description = ?, start_date = ?, due_date = ?, progress = ?, " +
+                "UPDATE goals SET subject_id = ?, topic_id = ?, name = ?, description = ?, start_date = ?, due_date = ?, progress = ?, " +
                         "status = ?, notes = ?, updated_at = ? WHERE id = ?")) {
             writeGoal(ps, goal);
-            ps.setString(9, LocalDateTime.now().toString());
-            ps.setInt(10, goal.getId());
+            ps.setString(10, LocalDateTime.now().toString());
+            ps.setInt(11, goal.getId());
             ps.executeUpdate();
         }
         replaceLinks(connection, goal.getId(), goal.getTaskIds());
@@ -137,13 +139,18 @@ public class GoalRepository extends JdbcRepository {
         } else {
             ps.setInt(1, goal.getSubjectId());
         }
-        ps.setString(2, goal.getName());
-        ps.setString(3, goal.getDescription());
-        ps.setString(4, DateUtils.toStorage(goal.getStartDate()));
-        ps.setString(5, DateUtils.toStorage(goal.getDueDate()));
-        ps.setInt(6, goal.getProgress());
-        ps.setString(7, goal.getStatus().name());
-        ps.setString(8, goal.getNotes());
+        if (goal.getTopicId() == null) {
+            ps.setNull(2, java.sql.Types.INTEGER);
+        } else {
+            ps.setInt(2, goal.getTopicId());
+        }
+        ps.setString(3, goal.getName());
+        ps.setString(4, goal.getDescription());
+        ps.setString(5, DateUtils.toStorage(goal.getStartDate()));
+        ps.setString(6, DateUtils.toStorage(goal.getDueDate()));
+        ps.setInt(7, goal.getProgress());
+        ps.setString(8, goal.getStatus().name());
+        ps.setString(9, goal.getNotes());
     }
 
     private Goal map(ResultSet rs) throws SQLException {
@@ -152,6 +159,9 @@ public class GoalRepository extends JdbcRepository {
         int subjectId = rs.getInt("subject_id");
         goal.setSubjectId(rs.wasNull() ? null : subjectId);
         goal.setSubjectName(nullableString(rs, "subject_name"));
+        int topicId = rs.getInt("topic_id");
+        goal.setTopicId(rs.wasNull() ? null : topicId);
+        goal.setTopicName(nullableString(rs, "topic_name"));
         goal.setName(nullableString(rs, "name"));
         goal.setDescription(nullableString(rs, "description"));
         goal.setStartDate(DateUtils.parseDate(rs.getString("start_date")));

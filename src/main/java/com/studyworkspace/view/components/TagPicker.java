@@ -71,6 +71,15 @@ public class TagPicker extends JPanel {
         return result;
     }
 
+    public List<Tag> selectedTags() {
+        List<Tag> result = new ArrayList<Tag>();
+        for (Tag tag : tagService.findAll()) {
+            JCheckBox box = boxes.get(tag.getId());
+            if (box != null && box.isSelected()) result.add(tag);
+        }
+        return result;
+    }
+
     private void addTag() {
         String name = input.getText();
         if (name == null || name.trim().isEmpty()) {

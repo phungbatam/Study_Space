@@ -82,6 +82,8 @@ public class CalendarPanel extends JPanel implements Refreshable {
     private final JLabel periodLabel = Ui.subtitle("");
     private final SegmentedControl modeControl = new SegmentedControl(
             new String[] { "Day", "Week", "Month" }, DAY_MODE);
+    private final javax.swing.JComboBox<String> subjectFilter = new javax.swing.JComboBox<String>();
+    private final javax.swing.JComboBox<String> topicFilter = new javax.swing.JComboBox<String>();
 
     private LocalDate selectedDate = LocalDate.now();
     private int mode = DAY_MODE;
@@ -112,12 +114,15 @@ public class CalendarPanel extends JPanel implements Refreshable {
             updateHeader();
             refresh();
         });
+        subjectFilter.addActionListener(e -> { refreshTopicFilter(); refresh(); });
+        topicFilter.addActionListener(e -> refresh());
         context.getEventBus().subscribe(entity -> {
             if (DataEvents.SCHEDULES.equals(entity) || DataEvents.SUBJECTS.equals(entity)
                     || DataEvents.TIMETABLES.equals(entity)) {
                 refresh();
             }
         });
+        refreshFilters();
         updateHeader();
         refresh();
         clockTimer.start();
@@ -161,6 +166,10 @@ public class CalendarPanel extends JPanel implements Refreshable {
         controls.add(today);
         controls.add(next);
         controls.add(timetable);
+        controls.add(new JLabel("Subject:"));
+        controls.add(subjectFilter);
+        controls.add(new JLabel("Topic:"));
+        controls.add(topicFilter);
         controls.add(add);
         top.add(controls, BorderLayout.EAST);
 
@@ -213,6 +222,47 @@ public class CalendarPanel extends JPanel implements Refreshable {
         refresh();
     }
 
+
+    private void refreshFilters() {
+        Object curS = subjectFilter.getSelectedItem();
+        javax.swing.DefaultComboBoxModel<String> sm = new javax.swing.DefaultComboBoxModel<String>();
+        sm.addElement("All subjects");
+        for (com.studyworkspace.model.Subject s : context.getSubjectService().findAll()) sm.addElement(s.getName());
+        subjectFilter.setModel(sm);
+        if (curS != null) subjectFilter.setSelectedItem(curS);
+        refreshTopicFilter();
+    }
+    private void refreshTopicFilter() {
+        Object curT = topicFilter.getSelectedItem();
+        javax.swing.DefaultComboBoxModel<String> tm = new javax.swing.DefaultComboBoxModel<String>();
+        tm.addElement("All topics");
+        String sub = subjectFilter.getSelectedItem() == null ? "All subjects" : subjectFilter.getSelectedItem().toString();
+        for (com.studyworkspace.model.Subject s : context.getSubjectService().findAll()) {
+            if (!"All subjects".equals(sub) && !s.getName().equals(sub)) continue;
+            for (com.studyworkspace.model.SubjectTopic t : context.getSubjectService().topics(s.getId())) tm.addElement(t.getName());
+        }
+        topicFilter.setModel(tm);
+        if (curT != null) topicFilter.setSelectedItem(curT);
+    }
+    private List<ScheduleOccurrence> applyFilters(List<ScheduleOccurrence> input) {
+        String sub = subjectFilter.getSelectedItem() == null ? "All subjects" : subjectFilter.getSelectedItem().toString();
+        String top = topicFilter.getSelectedItem() == null ? "All topics" : topicFilter.getSelectedItem().toString();
+        // Topic filter: resolve topic -> subject and apply subject filter (schedules have no topic_id).
+        if (!"All topics".equals(top) && "All subjects".equals(sub)) {
+            for (com.studyworkspace.model.Subject s : context.getSubjectService().findAll()) {
+                for (com.studyworkspace.model.SubjectTopic t : context.getSubjectService().topics(s.getId())) {
+                    if (t.getName().equals(top)) { sub = s.getName(); break; }
+                }
+            }
+        }
+        if ("All subjects".equals(sub)) return input;
+        List<ScheduleOccurrence> out = new ArrayList<ScheduleOccurrence>();
+        for (ScheduleOccurrence o : input) {
+            String sName = o.getSchedule() == null ? "" : o.getSchedule().getSubjectName();
+            if (sub.equals(sName)) out.add(o);
+        }
+        return out;
+    }
     private void startLoad(LoadRequest request) {
         loader = new SwingWorker<List<ScheduleOccurrence>, Void>() {
             @Override
@@ -250,14 +300,15 @@ public class CalendarPanel extends JPanel implements Refreshable {
     }
 
     private void apply(LoadRequest request, List<ScheduleOccurrence> occurrences) {
-        Map<LocalDate, List<ScheduleOccurrence>> grouped = groupByDate(occurrences);
+        List<ScheduleOccurrence> filtered = applyFilters(occurrences);
+        Map<LocalDate, List<ScheduleOccurrence>> grouped = groupByDate(filtered);
         JComponent view;
         if (request.mode == MONTH_MODE) {
             view = buildMonthView(request.date, grouped);
         } else if (request.mode == WEEK_MODE) {
             view = buildWeekView(request.date, grouped);
         } else {
-            view = buildDayView(request.date, occurrences);
+            view = buildDayView(request.date, filtered);
         }
         body.removeAll();
         body.add(view, BorderLayout.CENTER);

@@ -58,6 +58,8 @@ import com.studyworkspace.view.components.SearchField;
 import com.studyworkspace.view.components.TimerDial;
 import com.studyworkspace.view.components.Ui;
 import com.studyworkspace.view.dialogs.Dialogs;
+import com.studyworkspace.view.dialogs.SessionReflectionDialog;
+import com.studyworkspace.model.StudySession;
 
 public class FocusPanel extends JPanel implements Refreshable {
     private static final String NO_TARGET = "No subject or task";
@@ -94,6 +96,8 @@ public class FocusPanel extends JPanel implements Refreshable {
             new String[] { "All modes", "Focus", "Short break", "Long break" });
     private final SearchField historySearch = new SearchField("Search sessions...");
     private final JButton exportHistoryButton = Ui.ghost("Export CSV", Icons.get("download", 14));
+    private final JButton reflectButton = Ui.ghost("Reflection", Icons.get("edit", 14));
+    private final JButton viewAllButton = Ui.ghost("View all", Icons.get("calendar", 14));
     private final JButton deleteHistoryButton = Ui.ghost("Delete selected", Icons.get("trash", 14));
     private final DefaultTableModel historyModel = new DefaultTableModel(
             new String[] { "ID", "Mode", "Started", "Minutes", "Notes" }, 0);
@@ -306,6 +310,8 @@ public class FocusPanel extends JPanel implements Refreshable {
             }
         });
         exportHistoryButton.addActionListener(e -> exportHistoryCsv());
+        reflectButton.addActionListener(e -> openReflectionForSelected());
+        viewAllButton.addActionListener(e -> frame.openSessionHistory(null, null, "POMODORO"));
         deleteHistoryButton.addActionListener(e -> deleteSelectedSession());
     }
 
@@ -620,6 +626,7 @@ public class FocusPanel extends JPanel implements Refreshable {
         }
         Object linked = target.getSelectedItem();
         Integer subjectId = null;
+        Integer topicId = null;
         Integer taskId = null;
         if (linked instanceof Subject) {
             subjectId = ((Subject) linked).getId();
@@ -627,15 +634,59 @@ public class FocusPanel extends JPanel implements Refreshable {
             Task task = (Task) linked;
             taskId = task.getId();
             subjectId = task.getSubjectId();
+            topicId = task.getTopicId();
         }
         String text = notes.getText();
         String label = prefix == null || prefix.trim().isEmpty() ? text
-                : text == null || text.trim().isEmpty() ? prefix : prefix + " — " + text.trim();
-        context.getPomodoroService().complete(start, end, subjectId, taskId, modeValue, label);
+                : text == null || text.trim().isEmpty() ? prefix : prefix + " - " + text.trim();
+        Integer planned = null;
+        if (modeValue == PomodoroMode.FOCUS) {
+            int plannedMinutes = context.getPomodoroService().focusMinutes();
+            if (totalSeconds > 0 && (prefix == null || prefix.trim().isEmpty())) {
+                plannedMinutes = Math.max(1, totalSeconds / 60);
+            } else if ("Stopwatch".equalsIgnoreCase(prefix)) {
+                plannedMinutes = (int) Math.max(1, Duration.between(start, end).toMinutes());
+            } else if ("Countdown".equalsIgnoreCase(prefix)) {
+                plannedMinutes = Math.max(1, minutesFromSpinner());
+            }
+            planned = Integer.valueOf(Math.max(1, plannedMinutes));
+        }
+        com.studyworkspace.model.PomodoroSession completed = context.getPomodoroService().complete(start, end, subjectId, topicId, taskId, modeValue, label, planned);
         frame.showNotification("Completed " + modeValue.displayName() + " session", false);
         notes.setText("");
         refreshHistory();
         refreshDailyGoal();
+        if (modeValue == PomodoroMode.FOCUS && completed != null && completed.getId() > 0) {
+            offerReflection(completed.getId());
+        }
+    }
+
+    private void offerReflection(int pomodoroId) {
+        StudySession linked = null;
+        try {
+            linked = context.getPomodoroService().findLinkedStudySession(pomodoroId);
+        } catch (RuntimeException e) {
+            Dialogs.error(this, "Session saved, but reflection could not be opened: " + (e.getMessage() == null ? "" : e.getMessage()));
+            return;
+        }
+        if (linked == null) {
+            return; // no linked study session (non-focus) or unavailable
+        }
+        int choice = javax.swing.JOptionPane.showConfirmDialog(this,
+                "Do you want to write a reflection for this study session?",
+                "Session reflection", javax.swing.JOptionPane.YES_NO_OPTION, javax.swing.JOptionPane.QUESTION_MESSAGE);
+        if (choice != javax.swing.JOptionPane.YES_OPTION) {
+            return;
+        }
+        try {
+            boolean saved = SessionReflectionDialog.open(this, context, linked);
+            if (saved) {
+                frame.showNotification("Reflection saved", false);
+                refreshHistory();
+            }
+        } catch (RuntimeException e) {
+            Dialogs.error(this, "Session was saved. Reflection could not be saved: " + (e.getMessage() == null ? "Unknown error" : e.getMessage()));
+        }
     }
 
     private void updateClock() {
@@ -773,7 +824,7 @@ public class FocusPanel extends JPanel implements Refreshable {
         history.getColumnModel().getColumn(0).setMaxWidth(0);
         history.getColumnModel().getColumn(0).setPreferredWidth(0);
         card.add(Ui.scroll(history), BorderLayout.CENTER);
-        JPanel buttons = Ui.toolbar(historyFilter, historySearch, exportHistoryButton, deleteHistoryButton);
+        JPanel buttons = Ui.toolbar(historyFilter, historySearch, exportHistoryButton, reflectButton, viewAllButton, deleteHistoryButton);
         buttons.setBorder(new EmptyBorder(8, 0, 0, 0));
         card.add(buttons, BorderLayout.SOUTH);
         updateHistoryButtons();
@@ -829,8 +880,36 @@ public class FocusPanel extends JPanel implements Refreshable {
     }
 
     private void updateHistoryButtons() {
-        deleteHistoryButton.setEnabled(selectedSession() != null);
+        PomodoroSession selected = selectedSession();
+        deleteHistoryButton.setEnabled(selected != null);
+        reflectButton.setEnabled(selected != null && selected.getMode() == PomodoroMode.FOCUS);
         exportHistoryButton.setEnabled(!visibleSessions.isEmpty());
+    }
+
+    private void openReflectionForSelected() {
+        PomodoroSession selected = selectedSession();
+        if (selected == null) return;
+        if (selected.getMode() != PomodoroMode.FOCUS) {
+            Dialogs.info(this, "Reflection is available for completed focus sessions.");
+            return;
+        }
+        StudySession linked = null;
+        try {
+            linked = context.getPomodoroService().findLinkedStudySession(selected.getId());
+        } catch (RuntimeException e) {
+            Dialogs.error(this, e.getMessage() == null ? "Unable to load session." : e.getMessage());
+            return;
+        }
+        if (linked == null) {
+            Dialogs.info(this, "No linked study session found for this entry.");
+            return;
+        }
+        try {
+            SessionReflectionDialog.open(this, context, linked);
+            refreshHistory();
+        } catch (RuntimeException e) {
+            Dialogs.error(this, "Unable to open reflection: " + (e.getMessage() == null ? "Unknown error" : e.getMessage()));
+        }
     }
 
     private void deleteSelectedSession() {

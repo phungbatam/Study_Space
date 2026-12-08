@@ -30,6 +30,8 @@ import com.studyworkspace.app.ThemeManager;
 import com.studyworkspace.controller.ActionController;
 import com.studyworkspace.model.Goal;
 import com.studyworkspace.model.GoalStatus;
+import com.studyworkspace.model.Subject;
+import com.studyworkspace.model.SubjectTopic;
 import com.studyworkspace.utils.DateUtils;
 import com.studyworkspace.utils.FormatUtils;
 import com.studyworkspace.view.MainFrame;
@@ -58,7 +60,11 @@ public class GoalsPanel extends JPanel implements Refreshable {
     private final JButton deleteButton = Ui.ghost("Delete", Icons.get("trash", 16));
     private final JButton progressButton = Ui.ghost("Update progress", Icons.get("target", 16));
     private final JButton syncButton = Ui.ghost("Sync from tasks", Icons.get("check", 16));
+    private final JButton openTopicButton = Ui.ghost("Open topic", Icons.get("folder", 16));
+    private final javax.swing.JComboBox<String> subjectFilter = new javax.swing.JComboBox<String>();
+    private final javax.swing.JComboBox<String> topicFilter = new javax.swing.JComboBox<String>();
     private List<Goal> goals = new ArrayList<Goal>();
+    private List<Goal> visibleGoals = new ArrayList<Goal>();
 
     public GoalsPanel(AppContext context, MainFrame frame) {
         this.context = context;
@@ -70,8 +76,8 @@ public class GoalsPanel extends JPanel implements Refreshable {
         Ui.styleTable(table);
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         table.getTableHeader().setFont(table.getTableHeader().getFont().deriveFont(Font.BOLD, 12f));
-        table.getColumnModel().getColumn(4).setCellRenderer(new ProgressRenderer());
-        table.getColumnModel().getColumn(5).setCellRenderer(new StatusRenderer());
+        table.getColumnModel().getColumn(5).setCellRenderer(new ProgressRenderer());
+        table.getColumnModel().getColumn(6).setCellRenderer(new StatusRenderer());
         table.addMouseListener(new MouseAdapter() {
             @Override
             public void mouseClicked(MouseEvent e) {
@@ -104,6 +110,11 @@ public class GoalsPanel extends JPanel implements Refreshable {
         });
         progressButton.addActionListener(e -> updateProgress());
         syncButton.addActionListener(e -> syncProgress());
+        openTopicButton.addActionListener(e -> {
+            Goal goal = selectedGoal();
+            if (goal == null || goal.getSubjectId() == null) { actions.notify("Goal has no subject/topic"); return; }
+            frame.openSubjectTopic(goal.getSubjectId().intValue(), goal.getTopicId());
+        });
 
         JPanel titles = new JPanel(new java.awt.GridLayout(2, 1, 0, 4));
         titles.setOpaque(false);
@@ -115,10 +126,17 @@ public class GoalsPanel extends JPanel implements Refreshable {
         header.add(titles, BorderLayout.WEST);
         header.add(countLabel, BorderLayout.EAST);
 
+        subjectFilter.addActionListener(e -> { updateTopicFilter(); applyFilter(); });
+        topicFilter.addActionListener(e -> applyFilter());
         RoundPanel tableCard = Ui.card();
         tableCard.setArc(16);
         tableCard.setLayout(new BorderLayout(0, 14));
-        tableCard.add(Ui.toolbar(addButton, editButton, deleteButton, progressButton, syncButton), BorderLayout.NORTH);
+        JPanel controls = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT,8,0));
+        controls.setOpaque(false);
+        controls.add(Ui.muted("Subject")); controls.add(subjectFilter);
+        controls.add(Ui.muted("Topic")); controls.add(topicFilter);
+        controls.add(addButton); controls.add(editButton); controls.add(deleteButton); controls.add(progressButton); controls.add(syncButton); controls.add(openTopicButton);
+        tableCard.add(controls, BorderLayout.NORTH);
         cards.add(Ui.scroll(table), TABLE_CARD);
         tableCard.add(cards, BorderLayout.CENTER);
 
@@ -148,21 +166,52 @@ public class GoalsPanel extends JPanel implements Refreshable {
     @Override
     public void refresh() {
         goals = context.getGoalService().findAll();
+        updateSubjectFilter();
+        applyFilter();
+    }
+
+    private void updateSubjectFilter() {
+        Object cur = subjectFilter.getSelectedItem();
+        javax.swing.DefaultComboBoxModel<String> m = new javax.swing.DefaultComboBoxModel<String>();
+        m.addElement("All subjects");
+        for (Subject s : context.getSubjectService().findAll()) m.addElement(s.getName());
+        subjectFilter.setModel(m);
+        if (cur != null) subjectFilter.setSelectedItem(cur);
+        updateTopicFilter();
+    }
+
+    private void updateTopicFilter() {
+        Object cur = topicFilter.getSelectedItem();
+        javax.swing.DefaultComboBoxModel<String> m = new javax.swing.DefaultComboBoxModel<String>();
+        m.addElement("All topics");
+        String sub = subjectFilter.getSelectedItem() == null ? "All subjects" : subjectFilter.getSelectedItem().toString();
+        for (Subject s : context.getSubjectService().findAll()) {
+            if (!"All subjects".equals(sub) && !s.getName().equals(sub)) continue;
+            for (SubjectTopic t : context.getSubjectService().topics(s.getId())) m.addElement(t.getName());
+        }
+        topicFilter.setModel(m);
+        if (cur != null) topicFilter.setSelectedItem(cur);
+    }
+
+    private void applyFilter() {
+        String sub = subjectFilter.getSelectedItem() == null ? "All subjects" : subjectFilter.getSelectedItem().toString();
+        String top = topicFilter.getSelectedItem() == null ? "All topics" : topicFilter.getSelectedItem().toString();
         model.setRowCount(0);
+        visibleGoals = new ArrayList<Goal>();
         for (Goal goal : goals) {
+            if (!"All subjects".equals(sub) && !sub.equals(goal.getSubjectName())) continue;
+            if (!"All topics".equals(top) && !top.equals(goal.getTopicName())) continue;
+            visibleGoals.add(goal);
             model.addRow(new Object[] {
-                    goal.getName(),
-                    goal.getSubjectName(),
-                    goal.getStartDate() == null ? "—" : DateUtils.friendlyDate(goal.getStartDate()),
-                    goal.getDueDate() == null ? "—" : DateUtils.friendlyDate(goal.getDueDate()),
-                    goal.getProgress(),
-                    goal.getStatus(),
-                    goal.getTaskIds().size()
+                    goal.getName(), goal.getSubjectName(), goal.getTopicName(),
+                    goal.getStartDate() == null ? "-" : DateUtils.friendlyDate(goal.getStartDate()),
+                    goal.getDueDate() == null ? "-" : DateUtils.friendlyDate(goal.getDueDate()),
+                    goal.getProgress(), goal.getStatus(), goal.getTaskIds().size()
             });
         }
         emptyIcon.setIcon(Icons.get("target", 30, ThemeManager.muted()));
-        ((CardLayout) cards.getLayout()).show(cards, goals.isEmpty() ? EMPTY_CARD : TABLE_CARD);
-        countLabel.setText(goals.isEmpty() ? "" : goals.size() + " goals");
+        ((CardLayout) cards.getLayout()).show(cards, visibleGoals.isEmpty() ? EMPTY_CARD : TABLE_CARD);
+        countLabel.setText(visibleGoals.isEmpty() ? "" : visibleGoals.size() + " goals");
         updateButtons();
     }
 
@@ -199,7 +248,7 @@ public class GoalsPanel extends JPanel implements Refreshable {
             return null;
         }
         int modelRow = table.convertRowIndexToModel(row);
-        return modelRow >= 0 && modelRow < goals.size() ? goals.get(modelRow) : null;
+        return modelRow >= 0 && modelRow < visibleGoals.size() ? visibleGoals.get(modelRow) : null;
     }
 
     private void updateButtons() {
@@ -207,20 +256,21 @@ public class GoalsPanel extends JPanel implements Refreshable {
         editButton.setEnabled(selected);
         deleteButton.setEnabled(selected);
         progressButton.setEnabled(selected);
+        openTopicButton.setEnabled(selected && selectedGoal() != null && selectedGoal().getSubjectId() != null);
     }
 
     private static class GoalTableModel extends DefaultTableModel {
         GoalTableModel() {
-            super(new String[] { "Goal", "Subject", "Start", "Deadline", "Progress", "Status",
+            super(new String[] { "Goal", "Subject", "Topic", "Start", "Deadline", "Progress", "Status",
                     "Linked tasks" }, 0);
         }
 
         @Override
         public Class<?> getColumnClass(int columnIndex) {
-            if (columnIndex == 4 || columnIndex == 6) {
+            if (columnIndex == 5 || columnIndex == 7) {
                 return Integer.class;
             }
-            if (columnIndex == 5) {
+            if (columnIndex == 6) {
                 return GoalStatus.class;
             }
             return String.class;

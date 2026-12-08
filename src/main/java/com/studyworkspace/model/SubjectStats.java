@@ -6,6 +6,9 @@ public class SubjectStats {
     private int totalSessions;
     private long totalMinutes;
     private int progress;
+    private int totalTopics;
+    private int completedTopics;
+    private int topicProgress;
     private int subjectId;
     private String subjectName = "";
 
@@ -24,4 +27,10 @@ public class SubjectStats {
     public void setTotalMinutes(long totalMinutes) { this.totalMinutes = totalMinutes; }
     public int getProgress() { return progress; }
     public void setProgress(int progress) { this.progress = progress; }
+    public int getTotalTopics() { return totalTopics; }
+    public void setTotalTopics(int totalTopics) { this.totalTopics = totalTopics; }
+    public int getCompletedTopics() { return completedTopics; }
+    public void setCompletedTopics(int completedTopics) { this.completedTopics = completedTopics; }
+    public int getTopicProgress() { return topicProgress; }
+    public void setTopicProgress(int topicProgress) { this.topicProgress = topicProgress; }
 }

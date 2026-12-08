@@ -5,6 +5,7 @@ import java.time.LocalDateTime;
 public class PomodoroSession {
     private int id;
     private Integer subjectId;
+    private Integer topicId;
     private Integer taskId;
     private PomodoroMode mode = PomodoroMode.FOCUS;
     private LocalDateTime start;
@@ -14,12 +15,15 @@ public class PomodoroSession {
     private String notes = "";
     private LocalDateTime createdAt;
     private String subjectName = "";
+    private String topicName = "";
     private String taskTitle = "";
 
     public int getId() { return id; }
     public void setId(int id) { this.id = id; }
     public Integer getSubjectId() { return subjectId; }
     public void setSubjectId(Integer subjectId) { this.subjectId = subjectId; }
+    public Integer getTopicId() { return topicId; }
+    public void setTopicId(Integer topicId) { this.topicId = topicId; }
     public Integer getTaskId() { return taskId; }
     public void setTaskId(Integer taskId) { this.taskId = taskId; }
     public PomodoroMode getMode() { return mode; }
@@ -38,6 +42,8 @@ public class PomodoroSession {
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
     public String getSubjectName() { return subjectName; }
     public void setSubjectName(String subjectName) { this.subjectName = subjectName == null ? "" : subjectName; }
+    public String getTopicName() { return topicName; }
+    public void setTopicName(String topicName) { this.topicName = topicName == null ? "" : topicName; }
     public String getTaskTitle() { return taskTitle; }
     public void setTaskTitle(String taskTitle) { this.taskTitle = taskTitle == null ? "" : taskTitle; }
 }

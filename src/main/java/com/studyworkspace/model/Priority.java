@@ -6,9 +6,9 @@ public enum Priority {
     public String displayName() {
         switch (this) {
             case LOW: return "Low";
-            case MEDIUM: return "Medium";
+            case MEDIUM: return "Normal";
             case HIGH: return "High";
-            default: return "Urgent";
+            default: return "Critical";
         }
     }
 }

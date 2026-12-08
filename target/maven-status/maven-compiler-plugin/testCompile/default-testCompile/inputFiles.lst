@@ -1,10 +1,16 @@
 d:\Tamination\src\test\java\com\studyworkspace\ApplicationIntegrationTest.java
 d:\Tamination\src\test\java\com\studyworkspace\config\plugin\TestPlugin.java
 d:\Tamination\src\test\java\com\studyworkspace\ConfigurationSystemTest.java
+d:\Tamination\src\test\java\com\studyworkspace\database\MigrationV10Test.java
 d:\Tamination\src\test\java\com\studyworkspace\database\MigrationV9Test.java
 d:\Tamination\src\test\java\com\studyworkspace\repository\TaskPlannerRepositoryTest.java
 d:\Tamination\src\test\java\com\studyworkspace\repository\TimetableFoundationRepositoryTest.java
 d:\Tamination\src\test\java\com\studyworkspace\service\update\UpdateDownloaderTest.java
+d:\Tamination\src\test\java\com\studyworkspace\service\update\UpdaterLauncherTest.java
+d:\Tamination\src\test\java\com\studyworkspace\SessionReflectionLifecycleTest.java
+d:\Tamination\src\test\java\com\studyworkspace\StudySessionHistoryRepositoryTest.java
+d:\Tamination\src\test\java\com\studyworkspace\SubjectTopicManagementTest.java
+d:\Tamination\src\test\java\com\studyworkspace\TopicAnalyticsTest.java
 d:\Tamination\src\test\java\com\studyworkspace\updater\UpdaterInstallationTest.java
 d:\Tamination\src\test\java\com\studyworkspace\UpdateSystemTest.java
 d:\Tamination\src\test\java\com\studyworkspace\view\pages\TimetablePanelTest.java
